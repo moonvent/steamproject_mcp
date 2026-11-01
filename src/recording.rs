@@ -127,6 +127,15 @@ async fn authenticated_editor(driver: &WebDriver, app: u32) -> bool {
             .await
             .is_ok();
     }
+    if url.path().starts_with("/apps/clientimages/") {
+        return crate::client_images::identity(driver, app).await.is_ok();
+    }
+    if url.path().starts_with("/apps/publishing/") {
+        return crate::pending_diff::identity(driver, app).await.is_ok();
+    }
+    if url.path().starts_with("/apps/landing/") {
+        return crate::build_review::identity(driver, app).await.is_ok();
+    }
     if url.path().starts_with("/taxonomy/tagwizard/") {
         return crate::tags::identity(driver, app).await.is_ok();
     }

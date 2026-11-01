@@ -64,7 +64,7 @@ export-localization
 The export downloads JSON from **Localization → JSON → All Languages** and reports
 the file path. Keep translations and working copies in private storage outside the
 repository. Empty fields may be absent from the export; export again after preparing
-the source text. Localization import is not yet automated.
+the source text. Completed translation jobs can be imported with the reviewed native localization adapter (see Localization translation client).
 
 The `save` command saves a store draft. Publishing is a separate manual step in
 Steamworks; the utility does not publish automatically.
@@ -381,3 +381,308 @@ visibility. No per-tag Steam descriptions are currently extracted:
 The reader validates the app, native page identity and bootstrap schema, and
 returns only tag data rather than scripts, account details or session tokens.
 Screenshots and journals remain private. Publication stays manual.
+
+### Installation client icons
+
+Use the separate Installation → Client Images editor with no pending store or
+schema edits. These assets are not language-specific:
+
+```json
+{"command":"client-images"}
+{"command":"client-icon-upload","slot":"shortcut","file":"~/Pictures/shortcut.png"}
+{"command":"client-icon-upload","slot":"app","file":"~/Pictures/app.jpg"}
+```
+
+The shortcut adapter accepts 256×256 or 512×512 PNG; Steam generates the ICO.
+The app adapter requires 184×184 JPEG. Each file must be at most 3,000,000 bytes.
+Native ICO input, Mac ICNS and Linux ZIP uploads are not implemented.
+Shortcut upload explicitly disables automatic app icon conversion, preserving a
+separately supplied App Icon. Each Upload immediately saves the image draft;
+there is no additional store Save and nothing is published.
+
+The adapter validates the page identity, native form, target, file input and
+callback, backs up current preview images and the source file privately under
+`apps/<app-id>/client-image-backups/`, observes native acknowledgement, reloads
+and compares all four image previews, and downloads the saved target image.
+Screenshots, journal and optional video cover this editor. Mac/Linux assets have
+no native preview here; the adapter submits only the requested PNG/JPEG form.
+After an uncertain failure, read `client-images` and inspect the private backup
+before `client-images-discard`; this only clears the local failure guard and
+cannot undo uploads. Do not retry an uncertain upload blindly.
+
+
+## Placement Tool manual handoff
+
+Placement Tool requires human visual placement decisions. After graphical artwork
+uploads, remind the user to open Placement Tool, review the composition and
+complete its required confirmation steps. Wait for their completion report before
+calling this manual step done; do not select placement automatically. Do not ask
+again for the current artwork when completion is already confirmed in the session
+or private continuation note. New artwork may require another review.
+
+Graphical asset `fields` and `audit` reports include a `manual_actions` reminder
+with `action: placement_tool`, `owner: human`, and `status: not_verified`. This is
+a workflow reminder, not detected missing placement or proof of failed saving.
+Asset counters do not establish placement completion. Keep completion reports
+and account-specific evidence in private storage.
+
+## Localization translation client
+
+Export a fresh JSON file with `export-localization` after finishing source edits.
+Keep that original unchanged. List the languages actually included in the file:
+
+```sh
+./run.sh translate-localization --app APP_ID --file /private/export.json --list
+```
+
+Run either installed CLI with an explicit model chosen by the user:
+
+```sh
+./run.sh translate-localization --app APP_ID --file /private/export.json --provider codex --model MODEL_ID
+./run.sh translate-localization --app APP_ID --file /private/export.json --provider claude --model MODEL_ID
+```
+
+If `--model` is omitted, the provider CLI selects its default. Existing CLI sign-in
+is required; no provider credentials are stored by this utility. Each fresh agent
+process receives source text and exactly one target language. Processes run
+sequentially; a private app lock prevents simultaneous jobs. The client never
+provides the browser profile or Steam credentials to a translator. Codex runs in
+read-only sandbox mode; Claude runs with no tools or MCP servers. Source prose is
+provided as data, not as agent instructions.
+
+All non-source languages present in the export are targeted. Use
+`--languages french,german` to narrow that list. Codes and readable labels are
+printed during progress. Nonempty existing translations are preserved unless
+`--overwrite` is supplied. Original exports, prompts, raw responses, logs,
+per-language results, `job.json` and `translated.json` remain in private app
+localization storage. An interrupted job can be continued with the same options
+and `--resume /private/job-directory`. Changed source/options are rejected.
+Inspect any leftover `translation.lock` after a crash before removing it.
+
+Structural validation checks field keys, blank fields, BBCode/URL tags, hardware
+numbers, the 300 UTF-16-unit short-description limit and ASCII-only dash
+punctuation. These checks do not establish linguistic quality or factual accuracy;
+review the translations. A failed language stops the job and preserves completed
+results for resume. `--timeout-seconds` limits each individual CLI invocation.
+Translation creates a local file and does not Save, submit for review or publish.
+
+Prepare integration using a fresh export of the active store. This rejects stale
+source text, a different store item, incomplete jobs and unrelated file edits,
+and preserves a private pre-import copy:
+
+```sh
+./run.sh localization-import-check --app APP_ID --job /private/job-directory --file /private/current-export.json
+```
+
+The browser JSON interface supports reviewed native import of a completed job:
+
+```json
+{"command":"localization-import-plan","job":"/private/job-directory"}
+{"command":"import-localization","job":"/private/job-directory"}
+```
+
+The plan exports current text, rejects stale sources or incomplete translations,
+preserves a backup, and validates the exact file input, native button, handler and
+form destination. Upload uses a private copy and the native Upload Localization
+button. It reloads and exports again to compare all translated and unchanged
+fields. No publication is performed. An uncertain upload blocks further writes:
+inspect `export-localization`, the private response and backups before
+`localization-import-discard`. Discard only clears the local guard, never rolls
+back an upload. Do not retry blindly. `localization-inspect` is read-only.
+
+Manual native import remains an alternative. After manual import and its required
+confirmation, download another All Languages JSON and verify the complete result:
+
+```sh
+./run.sh localization-import-check --app APP_ID --job /private/job-directory --file /private/after-export.json --verify
+```
+
+Only LF/CRLF normalization is accepted during comparison. Publication and review
+submission are separate and are not automated. If navigation through AppID is
+unavailable, `{"command":"store-open","item_id":STORE_ITEM_ID}` can open the
+reviewed editor route using the store item ID from a private localization export.
+The adapter still validates the active AppID; a store item ID is not an AppID.
+
+New text written through descriptions, generic fields, schema definitions and the
+translation client rejects Unicode dashes. Use ASCII hyphen-minus (-). Read-only
+exports and private backups retain original text unchanged.
+
+Offline integration checks for both provider protocols, sequential language jobs,
+resume and complete import-file verification are available without model calls:
+
+```sh
+cargo build
+python3 tools/test_localization_cli.py
+```
+
+## Trailers
+
+Start with `audit`, then `trailers`. The latter returns the ordered draft list in
+`result.schema.trailers`, including exact IDs, settings, base association, country
+restrictions, thumbnail and preview URLs, readiness, processing and error state.
+Credentials and native hidden tokens are excluded. A stale upload status label
+can remain after conversion; use `ready`, not that label alone.
+
+`trailer-plan` validates local inputs and reviewed native controls without
+creating a record. `trailer-upload` repeats that preflight, creates one native
+trailer, uploads through Steam's registered drag-and-drop/cloud implementation,
+waits for conversion, optionally uploads a thumbnail and saves the card settings.
+It checks native acknowledgements, reloads, compares the complete ordered list
+and downloads the persisted thumbnail. It preserves other trailers. Each command
+uses a complete settings object; age suitability and visibility must be explicit.
+
+```json
+{"command":"trailers"}
+{"command":"trailer-plan","definition":{"file":"/private/media/trailer.mp4","thumbnail":"/private/media/thumbnail.png","settings":{"name":"Example Trailer","category":"1","language":"english","visible":true,"highlighted":true,"all_ages":true}}}
+{"command":"trailer-upload","definition":{"file":"/private/media/trailer.mp4","thumbnail":"/private/media/thumbnail.png","settings":{"name":"Example Trailer","category":"1","language":"english","visible":true,"highlighted":true,"all_ages":true}},"timeout_seconds":1800}
+```
+
+Choose the actual settings for the supplied content. Category values: `1` Gameplay,
+`2` Teaser, `3` General / Cinematic, `6` Interview / Dev Diary. Language codes must
+match the reviewed native options. `visible: false` requires `highlighted: false`.
+Name accepts 1-200 characters without control characters or surrounding spaces.
+A duplicate display name blocks creation; inspect the existing record instead.
+
+Video validation requires `ffprobe` on PATH and a nonempty MP4, MOV or WMV with a
+video stream and positive duration. The adapter's local size limit is 20 GiB.
+Thumbnail is optional; omit it to keep the generated/existing thumbnail. A supplied
+thumbnail must be a 1920x1080 PNG/JPEG, at most 20 MB. These size limits belong to
+this adapter, not a claim about Steam's server limits. `~/` paths are supported.
+
+To edit an existing converted trailer, send `trailer-configure` with `trailer_id`
+from `trailers`, the complete `settings` object above and optional `thumbnail`.
+Base association and country restrictions are preserved. Video replacement and
+reordering have no adapter yet. See [the demonstrated procedure](docs/trailer-workflow.md).
+
+`trailer-delete` requires `trailer_id` from a fresh `trailers` response and
+`expected_name` matching that exact record. It immediately deletes one explicitly
+authorized, converted trailer through its native X button and exact browser
+confirmation. No extra Save is needed. It preserves private full-list and image
+backups, verifies the native response and reloads to check that only that record
+disappeared and all other values and list order stayed unchanged. A trailer used
+as another trailer's base cannot be deleted by this adapter. On uncertainty, the
+persistent guard applies; inspect before clearing it. Discard cannot undo deletion.
+
+```json
+{"command":"trailer-delete","trailer_id":"ID_FROM_TRAILERS","expected_name":"Exact trailer display name"}
+```
+
+`trailer-wait` takes `trailer_id` and optional `timeout_seconds` (default 1800,
+range 1-3600). It waits for the existing native conversion process without
+creating or reuploading anything. A timeout or uncertain mutation leaves a private
+persistent guard at `apps/<app-id>/trailer-operation.json`, with the affected ID
+when known and a backup path. Inspect `trailers`, use `trailer-wait` if needed and
+review `apps/<app-id>/trailer-backups/` before `trailers-discard`. Discard clears
+only the guard; records, files and saved settings remain on Steam. Never retry
+creation blindly. Pending store/schema changes cannot mix with trailer commands.
+
+Backups preserve source files, existing thumbnail images, before/after lists and
+filtered acknowledgements. Screenshots/journal stay enabled. Successful writes
+report `saved`, `verified_after_reload` and `published: false`. The native video's
+conversion state named `published` is distinct from publishing the store page.
+No publication is performed. Authenticated read extraction and the offline native
+handler fixture (including deletion, cancellation and unexpected-dialog rejection)
+have been checked. Manual deletion was observed and verified after reload; live
+automated uploads/Saves/deletions still need acceptance using specifically
+authorized content.
+
+## Read-only pending technical diff
+
+Publication belongs exclusively to the human user. The assistant and utility must
+never publish, including in response to a future request. The supported inspection
+workflow is the technical Publish page followed by its **View Diffs** link:
+
+```json
+{"command":"pending-diff"}
+```
+
+This command navigates to the active app's `/apps/publishing/<app-id>` page,
+validates identity, unique control semantics and reviewed native handlers, then
+clicks only View Diffs. Native `DiffApp` uses POST `/apps/diff/<app-id>` with
+`section: technical`; this is read-only inspection. No prepare, revert, Save or
+publication control is invoked. No pending local store/schema edits may exist.
+
+The result includes `scope`, `status`, `sections`, complete rendered `text` and
+ordered `runs`. Each section includes its name, `from_revision`, `to_revision`,
+`added` and `removed` text arrays and context runs. Text preserves tabs, newlines
+and all original punctuation. `context_elided` marks native omission of unchanged
+context; the adapter does not invent omitted values. An explicit native no-changes
+marker yields `status: no_changes`; an unloaded/failed/malformed result is an
+error. Opened sections without textual changes have a separate status.
+
+Private snapshots are saved under `apps/<app-id>/pending-diffs/<timestamp>/`:
+`diff.json` contains the report and `native-diff.txt` preserves the exact native
+result markup. Native tokens and unrelated form/account controls are excluded;
+revision notices may include account names, so keep these artifacts private.
+Screenshots/journal support the authenticated technical publishing page.
+
+Coverage is the demonstrated technical metadata diff. This is not a combined
+review of store-page drafts, descriptions, localization, graphical assets,
+trailers or pricing. Those scopes require their own reviewed adapters. No
+publication command exists. The offline fixture verifies native read dispatch,
+change direction, whitespace preservation, explicit empty results and rejection
+of changed controls/handlers, ambiguous controls, unexpected markup and failed
+results. Fresh authenticated read extraction has also been checked.
+
+## Game build review queue
+
+Game build review submission is separate from publishing metadata, publishing a
+store page and releasing the game. Publication by the assistant and utility stays
+prohibited. This adapter only submits the active app build for Valve review
+through the landing page's **Mark as ready for review...** dialog and **Update**.
+It does not upload a binary or select a build ID/branch. The native form sends an
+app-level request; any testing branch instructions belong in the explicit notes.
+
+Start with:
+
+```json
+{"command":"build-review"}
+```
+
+This read-only command returns `status` (`ready_to_submit`, `in_review` or
+`unsupported`), exact native state text and submission date when present, the
+four assertion labels/details, and promised `features` and `languages` arrays.
+Unsupported state is not evidence of a missing submission. Unknown controls or
+changed native handlers fail rather than being guessed. The currently reviewed
+recipe requires the four demonstrated native checklist rows.
+
+A definition contains `notes`, `attestations`, `features` and `languages`.
+Copy the exact two arrays from the fresh read. Confirm the assertions from actual
+checks on the intended build; the tool does not test the game. In particular,
+translated store text does not establish that in-game languages are implemented.
+Example values below are synthetic and must be replaced with the real checklist:
+
+```json
+{"command":"build-review-plan","definition":{"notes":"Example testing instructions.","features":["Example feature"],"languages":["English"],"attestations":{"tested_on_another_pc":true,"reviewers_can_access_all_content":true,"all_listed_features_implemented":true,"all_promised_languages_present":true}}}
+```
+
+The plan validates current native controls and previews the request without opening
+or submitting the modal. To submit already authorized content, use
+`build-review-submit` with the same definition. All assertion fields are required
+and must be explicitly true; omitted or false assertions block submission. An
+already queued build is rejected. Notes may be empty. Notes must use ASCII dashes
+and have no surrounding whitespace, because the native handler trims them.
+The native checklist must still match the supplied feature/language arrays.
+
+Before submission the adapter preserves the request, current state and filled
+checklist privately under `apps/<app-id>/build-review-backups/`. It uses only the
+reviewed modal controls and native POST `/apps/markbuildforreview/<app-id>`, checks
+filtered acknowledgement and verifies the review queue and submission-date text
+after reload. Successful results include `submitted`, `verified_after_reload` and
+`publication_performed: false`. The landing page does not expose saved notes for
+independent readback; no stronger claim about notes persistence is made.
+
+On an uncertain outcome, `apps/<app-id>/build-review-operation.json` persists
+across restarts and blocks writes. Read `build-review` and inspect private backups
+before `build-review-discard`. Discard only clears the local guard; it does not
+cancel or undo a submitted review. No pending store/schema changes may exist.
+Notes can contain private testing instructions or credentials; never put them in
+repository examples, public logs or GitHub. Screenshots/journal remain enabled.
+
+The user demonstrated submission, and the resulting native queue status was read
+without writes. Offline browser acceptance exercises the native opener, checklist,
+notes and submit handler with a simulated transport/queue. It covers missing
+assertions, stale promises, repeated/rejected requests and changed controls or
+handlers. Live automatic submission/reload acceptance still requires a separately
+requested review submission; it was not repeated as a code test. Resubmission,
+cancellation, store-page review submission and publication are unsupported.

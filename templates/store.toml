@@ -17,6 +17,7 @@ adventure_label = "Adventure"
 adventure_click = "#q_super_genre label[for='input_choice_2']"
 
 [page]
+entry_path = "/admin/game/editbyappid/"
 origin = "https://partner.steamgames.com"
 path_prefix = "/admin/game/edit/"
 form_selector = "form#gameform"
@@ -1030,3 +1031,1054 @@ tag = "form"
 [technical.achievements.fields.description]
 suffix = "description"
 tag = "form"
+
+# Reviewed native Client Images multipart forms and upload callback.
+[client_images]
+path = "/apps/clientimages/{app}"
+root = "#appFrame"
+identity = ".appName"
+heading = "#appFrame h2"
+heading_text = "Client Images, Icons and Other Assets"
+previews = ["#appIco", "#appIcon", "#appIconMedium", "#appIconFull"]
+action = "/images/upload"
+file = "input[type='file'][name='image']"
+submit = "input[type='submit'][value='Upload']"
+callback = "ImageUploadCallback"
+response = "#upload_response"
+convert = "#addappicon"
+max_bytes = 3000000
+
+[client_images.slots.shortcut]
+form = "#client_icon_upload_form"
+request_type = "clienticon"
+preview = "#appIco"
+accept = ".png,.ico,image/x-icon"
+
+[client_images.slots.app]
+form = "#icon_upload_form"
+request_type = "icon"
+preview = "#appIconFull"
+accept = ".png,.jpg,.jpeg,image/png,image/jpeg"
+
+# Reviewed native Localization form: file selection, SetFormAction and submit.
+[localization_import]
+file = '#tab_localization_content input[type="file"][name="localization_files[]"]'
+button = '#tab_localization_content button[type="submit"]'
+button_text = "Upload Localization"
+handler_attribute = "SetFormAction('uploadloc');"
+handler_source = "function SetFormAction( action ) { $( 'gameform' ).action = 'https://partner.steamgames.com/admin/game/' + action + '/{item_id}'; }"
+action_path_prefix = "/admin/game/uploadloc/"
+
+
+[trailers]
+root = "#tab_movies_content"
+create_form = "#CreateMovieForm"
+list = "#trailer_list"
+card = ".movie_group"
+video_drop = ".movie_upload_ui .drag_and_drop"
+thumbnail_drop = ".movie_screenshot .drag_and_drop"
+thumbnail = ".movie_screenshot"
+save = "button[type='submit'][name='trailer_action']"
+delete = ".movie_uploaded_ui button.movie_delete"
+delete_confirmation = "Are you sure you want to delete this trailer?"
+create_path = "/admin/game/moviecreate/"
+save_path = "/admin/game/moviesetdata/"
+languages = ["arabic", "bulgarian", "czech", "danish", "dutch", "english", "finnish", "french", "german", "greek", "hungarian", "indonesian", "italian", "japanese", "koreana", "malay", "norwegian", "polish", "brazilian", "portuguese", "romanian", "russian", "schinese", "latam", "spanish", "swedish", "thai", "tchinese", "turkish", "ukrainian", "vietnamese"]
+
+[trailers.categories]
+0 = "Select a category..."
+1 = "Gameplay - Mostly shows what it’s like to play the game"
+2 = "Teaser - Shorter, often pre-game-release, doesn’t show much of the game"
+3 = "General / Cinematic - General game trailer or pre-rendered video"
+6 = "Interview / Dev Diary - Non-fiction interview or documentary video"
+
+# Reviewed native handler sources. These contain no account-specific values.
+[trailers.sources]
+CreateMovieForApp = '''
+function CreateMovieForApp( strForm )
+{
+	$J( '#movie_list_processing' ).addClass( 'processing' );
+	jQuery.ajax( {
+		url: $J( strForm ).attr( 'action'),
+		cache: false,
+		type: 'POST',
+		data: $J( strForm ).serialize()
+	} )
+	.done( function( data ) {
+		$J( '#movie_list_processing' ).removeClass( 'processing' );
+		if ( !data.itemid || !data.html )
+		{
+			alert( 'Failed to create new trailer. Please try again.' );
+			return;
+		}
+
+		var newElements = $J( data.html );
+		$J( '#trailer_list' ).prepend( newElements );
+		RegisterMovieDragDrop();
+		SetMovieConvertState( $J( '#movie_' + data.itemid ), 'noassociation' );
+		var nameInput = $J( '#movie_' + data.itemid ).find( '.movie_name_input' )[0];
+		SetRelatedMovieName( data.itemid, $J( nameInput ).val() );
+		UpdateRelatedMovieSelects();
+
+		// need to register tooltips
+
+	} )
+	.fail( function( jqXHR, textStatus ) {
+		$J( '#movie_list_processing' ).removeClass( 'processing' );
+		alert( 'Failed to create new trailer. Please check a name has been entered.');
+	} );
+
+	return false;
+}
+'''
+SetMovieData = '''
+function SetMovieData( form )
+{
+	var group = $J( form ).closest( '.movie_group' );
+	SetMovieProcessing( group, true );
+	jQuery.ajax( {
+		url: $J( form ).attr( 'action'),
+		cache: false,
+		type: 'POST',
+		data: $J( form ).serialize()
+	} )
+	.done( function( data ) {
+		SetMovieProcessing( group, false );
+		if ( data.reloadpage )
+		{
+			if ( location.href.indexOf( '?activetab=tab_movies' ) == -1 )
+				location.href = location.href + '?activetab=tab_movies';
+			else
+				location.reload();
+		}
+	} )
+	.fail( function( jqXHR, textStatus ) {
+		SetMovieError( group, 'An error occurred while saving changes to this movie. Please reload this page and try again.', false );
+		SetMovieProcessing( group, false );
+	} );
+
+	return false;
+}
+'''
+RegisterMovieDragDrop = '''
+function RegisterMovieDragDrop()
+{
+	var targets = $J( '.movie_upload_ui .drag_and_drop' );
+	for ( var i = 0; i < targets.length; i++ )
+	{
+		var target = $J( targets[i] );
+		if ( target.data( 'drag_registered' ) )
+			continue;
+
+		target.bind( 'dragenter', OnImageDragEnter );
+		target.bind( 'dragleave', OnImageDragLeave );
+		target.bind( 'dragover', OnImageDragOver );
+		target.bind( 'drop', OnMovieDrop );
+		target.data( 'drag_registered', true );
+	}
+
+	var targets = $J( '.movie_screenshot .drag_and_drop' );
+	for ( var i = 0; i < targets.length; i++ )
+	{
+		var target = $J( targets[i] );
+		if ( target.data( 'drag_registered' ) )
+			continue;
+
+		target.bind( 'dragenter', OnImageDragEnter );
+		target.bind( 'dragleave', OnImageDragLeave );
+		target.bind( 'dragover', OnImageDragOver );
+		target.bind( 'drop', OnMovieScreenshotDrop );
+		target.data( 'drag_registered', true );
+	}
+}
+'''
+OnMovieDrop = '''
+function OnMovieDrop( evt )
+{
+	evt.stopPropagation();
+	evt.preventDefault();
+
+	var files = evt.originalEvent.dataTransfer.files; // FileList object.
+
+	$J( evt.target ).removeClass( 'drag_over' );
+
+	if ( files.length != 1 )
+	{
+		alert( 'Please only drop 1 file for upload' );
+		return;
+	}
+
+	AddMovieForUpload( evt.target, files[0] );
+}
+'''
+AddMovieForUpload = '''
+function AddMovieForUpload( target, file )
+{
+	// associate this file with the movie group so we can get it back later
+	var group = $J( target ).closest( '.movie_group' );
+	group.data( 'file', file );
+
+
+	var itemid = group.attr( 'itemid' );
+	var appid = g_AppId;
+
+	// hide drag & drop, show uploading
+	var uploading = group.find( '.movie_uploading' )[0];
+	var dragdrop = group.find( '.drag_and_drop' )[0];
+	uploading.show();
+	dragdrop.hide();
+
+	// show file name and size
+	var strSizeFormatted = (file.size / (1024.0 * 1024.0)).toFixed( 2 ).replace(/(\d)(?=(\d\d\d)+(?!\d))/g, "$1,");
+	var name = group.find( '.movie_upload_name' )[0];
+	$J( name ).text( file.name + ' (' + strSizeFormatted + 'MB)' );
+
+	var cloudData = new FormData();
+	cloudData.append('appID', appid);
+	cloudData.append('itemID', itemid);
+	cloudData.append('file_size', file.size );
+	cloudData.append('sessionid', g_sessionID);
+
+	jQuery.ajax({
+		url: 'https://partner.steamgames.com/admin/game/movieuploadbegincloud/' + itemid,
+		type: 'POST',
+		cache: false,
+		data: cloudData,
+		contentType: false,
+		processData: false
+	})
+	.done(function (data) {
+			if (data.success) {
+				//alert( 'movieuploadbegincloud -success! ' + JSON.stringify(data) );
+				UploadToS3(itemid, group, data);
+			}
+			else {
+				//alert( 'movieuploadbegincloud - error ' );
+			}
+		})
+		.fail(function (jqXHR, textStatus) {
+			//alert( 'movieuploadbegincloud - failed' );
+		}
+	);
+}
+'''
+UploadToS3 = '''
+function UploadToS3( itemid, movieContainer, rgParams )
+{
+	var progress = movieContainer.find( '.movie_upload_progress' )[0];
+	var status = movieContainer.find( '.movie_upload_status' )[0];
+
+	var queueSize = 4;
+	var partSize = 5 * 1024 * 1024;
+
+	var percentage = 0;
+
+	var fileKey = rgParams.target_file_path;
+	if ( fileKey.indexOf( '/' ) == 0 )
+		fileKey = fileKey.substr( 1 );
+
+	AWS.config.region = rgParams.target_aws_region;
+	AWS.config.credentials = new AWS.Credentials( rgParams.access_key_id, rgParams.secret_access_key, rgParams.session_token );
+	var uploader = new AWS.S3.ManagedUpload( {
+		params: {
+			Bucket: rgParams.target_s3_bucket,
+			Key: fileKey,
+			ServerSideEncryption: 'AES256',
+			Body: movieContainer.data( 'file' )
+		},
+		queueSize: queueSize,
+		partSize: partSize,
+		service: new AWS.S3( { maxRetries: 10, httpOptions: { timeout: 240000 } } )
+	} );
+	uploader.on( 'httpUploadProgress', function ( aws_progress )
+	{
+		if ( aws_progress.hasOwnProperty( 'total' ) )
+		{
+			percentage = ( aws_progress.loaded / aws_progress.total ) * 100;
+
+			if ( percentage > 100 )
+				percentage = 100;
+
+			$J( progress ).css( { 'width': percentage + '%' } );
+		}
+		else
+		{
+			$J( status ).text( 'Uploading...' )
+		}
+	} );
+	uploader.send( function ( err, data )
+	{
+		if ( err )
+		{
+			$J( status ).text( 'S3 Upload failed: ' + err )
+		}
+		else
+		{
+			var fd = new FormData();
+			fd.append( 'uploadID', rgParams.upload_id );
+			fd.append( 'itemID', itemid );
+			fd.append( 'appID', g_AppId );
+			fd.append( 'sessionid', g_sessionID );
+
+			jQuery.ajax( {
+				url: 'https://partner.steamgames.com/admin/game/movieuploadcompletecloud/' + itemid,
+				type: 'POST',
+				cache: false,
+				data: fd,
+				contentType: false,
+				processData: false
+			} )
+				.done( function( data ) {
+					if ( data.success )
+					{
+						//alert( 'movieuploadbegincloud -success! ' + rgParams.upload_id );
+
+						movieContainer.data( 'upload_name', itemid );
+						movieContainer.data( 'cloud_upload_id', rgParams.upload_id );
+
+						$J( progress ).css( { 'width': '100%' } );
+						MovieUploadComplete( itemid, movieContainer );
+					}
+					else
+					{
+						//alert( 'movieuploadcompletecloud - error ' );
+					}
+				} )
+				.fail( function( jqXHR, textStatus ) {
+					//alert( 'movieuploadcompletecloud - failed' );
+				} );
+
+		}
+	} );
+}
+'''
+MovieUploadComplete = '''
+function MovieUploadComplete( itemid, movieContainer )
+{
+	var group = $J( movieContainer );
+	var cloud_upload_id = movieContainer.data( 'cloud_upload_id' ) || 0;
+	var status = movieContainer.find( '.movie_upload_status' )[0];
+	$J( status ).text( 'Processing' );
+
+	var bReplaced = group.attr( 'replaced' ) == 1 ? true : false;
+
+	// make begin upload call
+	var fd = new FormData();
+	fd.append( 'sessionid', g_sessionID );
+	fd.append( 'cloud_upload_id', cloud_upload_id );
+	fd.append( 'replaced', bReplaced );
+
+	jQuery.ajax( {
+		url: 'https://partner.steamgames.com/admin/game/converttrailer/' + itemid,
+		type: 'POST',
+		cache: false,
+		data: fd,
+		contentType: false,
+		processData: false
+	} )
+	.done( function( data )
+	{
+		if ( data.success )
+		{
+			// check progress
+      group.attr( 'replaced', 0 );
+			CheckMovieConvertStatus( movieContainer );
+		}
+		else
+		{
+			$J( status ).text( 'Failed Upload' );
+			SetMovieError( group, 'An error occurred while uploading this movie', true );
+		}
+	} )
+	.fail( function( jqXHR, textStatus )
+	{
+		$J( status ).text( 'Failed Upload' );
+		SetMovieError( group, 'An error occurred while uploading this movie', true );
+	} );
+}
+'''
+CheckMovieConvertStatus = '''
+function CheckMovieConvertStatus( movieContainer )
+{
+	var group = movieContainer;
+	var status = movieContainer.find( '.movie_upload_status' )[0];
+	var itemid = movieContainer.attr( 'itemid' );
+	var baseitemid = movieContainer.attr( 'baseitemid' );
+	jQuery.ajax( {
+		url: 'https://partner.steamgames.com/admin/game/gettrailerstate/' + baseitemid + '/' + itemid,
+		type: 'GET',
+		cache: false
+	} )
+	.done( function( data ) {
+		if ( data.success )
+		{
+			SetMovieConvertState( movieContainer, data.state, data.queue_pos, data.converted_trailer_path );
+			if ( data.screenshot )
+			{
+				var screenshot = movieContainer.find( '.movie_screenshot' )[0];
+				// must clear style first as url might not change.. force browser to reload
+				$J( screenshot ).css( { 'background-image': '' } );
+				$J( screenshot ).css( { 'background-image': 'url(' + data.screenshot + ')' } );
+			}
+		}
+		else
+		{
+			$J( status ).text( 'Failed Upload' );
+			SetMovieError( group, 'An error occurred while uploading this movie. Please reload this page and try again.', false );
+		}
+	} )
+	.fail( function( jqXHR, textStatus ) {
+		$J( status ).text( 'Failed Upload' );
+		SetMovieError( group, 'An error occurred while uploading this movie. Please reload this page and try again.', false );
+	} );
+}
+'''
+SetMovieConvertState = '''
+function SetMovieConvertState( movieContainer, state, queue_pos, convertTrailerPath )
+{
+	var status = movieContainer.find( '.movie_upload_status' )[0];
+	var movieUploadUI = movieContainer.find( '.movie_upload_ui' )[0];
+	var dragdrop = movieContainer.find( '.drag_and_drop' )[0];
+	var movieUploading = movieContainer.find( '.movie_uploading' )[0];
+	var movieUploadedUI = movieContainer.find( '.movie_uploaded_ui' )[0];
+
+	var moviePreview = movieContainer.find( '.movie_preview' )[0];
+	moviePreview.hide();
+
+	var bSchedule = false;
+	if ( state == 'published' )
+	{
+		movieUploadUI.hide();
+		movieUploadedUI.show();
+
+		if ( convertTrailerPath )
+		{
+			moviePreview.setAttribute( 'href', convertTrailerPath );
+			moviePreview.show();
+		}
+	}
+	else if ( state == 'converting' || state == 'publishing' )
+	{
+		var k_SimProcessing = 2;
+		var statusMsg = '';
+		if ( state == 'converting' )
+		{
+			if ( queue_pos === undefined || queue_pos < k_SimProcessing )
+				statusMsg = 'Converting...';
+			else {
+				if ( queue_pos > k_SimProcessing )
+					statusMsg = 'Please wait... There are ' + queue_pos + ' trailers ahead in the queue.';
+				else
+					statusMsg = 'Please wait... This trailer is next in the queue for processing.';
+			}
+		}
+		else {
+			statusMsg = 'Publishing...';
+		}
+
+		$J( status ).text( statusMsg );
+		bSchedule = true;
+
+		movieUploadedUI.hide();
+		movieUploadUI.show();
+		dragdrop.hide();
+		movieUploading.show();
+	}
+	else
+	{
+		// error or noassociation
+		if ( state != 'noassociation' )
+			SetMovieError( movieContainer, 'An error occurred while uploading this movie', true );
+
+		movieUploadedUI.hide();
+		movieUploadUI.show();
+		dragdrop.show();
+		movieUploading.hide();
+	}
+
+	// schedule refresh if necessary
+	if ( bSchedule )
+	{
+		// clear old timeout if scheduled
+		var hRefresh = movieContainer.data( 'refreshTimeout' );
+		if ( hRefresh )
+			clearTimeout( hRefresh );
+
+		hRefresh = setTimeout( function() { CheckMovieConvertStatus( movieContainer ); }, 5 * 1000 );
+		movieContainer.data( 'refreshTimeout', hRefresh );
+	}
+}
+'''
+OnMovieScreenshotDrop = '''
+function OnMovieScreenshotDrop( evt )
+{
+	evt.stopPropagation();
+	evt.preventDefault();
+
+	var files = evt.originalEvent.dataTransfer.files; // FileList object.
+
+	$J( evt.currentTarget ).removeClass( 'drag_over' );
+
+	if ( files.length != 1 )
+	{
+		alert( 'Please only drop 1 file for upload' );
+		return;
+	}
+
+	LoadImageFilesForUpload( files, UploadMovieScreenshot.bind( undefined, evt.target ) );
+}
+'''
+LoadImageFilesForUpload = '''
+function LoadImageFilesForUpload( files, fnLoadComplete )
+{
+	var loadedImages = [];
+	for ( var i = 0; i < files.length; i++ )
+	{
+		var file = files[i];
+		var reader = new FileReader;
+		reader.onload = CreateImageReaderOnLoadFunc( file, loadedImages, files.length, fnLoadComplete );
+
+		reader.readAsDataURL( files[i] );
+	}
+}
+'''
+CreateImageReaderOnLoadFunc = '''
+function CreateImageReaderOnLoadFunc( file, loadedImages, numFiles, fnLoadComplete )
+{
+	return function( evt )
+	{
+		var img = new Image;
+		img.alt = file.name;
+		img.onload = function() { OnIndividualImageLoaded( file.name, img, loadedImages, numFiles, fnLoadComplete ); };
+		img.onerror = function( e ) { OnIndividualImageLoaded( file.name, null, loadedImages, numFiles, fnLoadComplete ); };
+		img.crossOrigin = 'anonymous';
+		img.src = evt.target.result;
+	};
+}
+'''
+OnIndividualImageLoaded = '''
+function OnIndividualImageLoaded( filename, loadedImage, loadedImages, numFiles, fnLoadComplete )
+{
+	var result = { 'filename': filename, 'image': loadedImage };
+	var fnOnComplete = fnLoadComplete ? fnLoadComplete : OnImagesLoadComplete;
+	loadedImages.push( result );
+
+	if ( loadedImages.length == numFiles )
+		fnOnComplete( loadedImages );
+}
+'''
+UploadMovieScreenshot = '''
+function UploadMovieScreenshot( target, rgFiles )
+{
+	var file = rgFiles[0].image;
+	var filename = rgFiles[0].filename;
+
+	if ( file.width !== 1920 || file.height !== 1080 )
+	{
+		ShowAlertDialog( 'Error: Incorrect Dimensions', 'The dimensions of the image provided are incorrect. Please upload a 1920px wide and 1080px tall image.' );
+		return;
+	}
+
+	var group = $J( target ).closest( '.movie_group' );
+	var itemid = group.attr( 'itemid' );
+	var baseitemid = group.attr( 'baseitemid' );
+	var screenshot = group.find( '.movie_screenshot' )[0];
+	$J( screenshot ).css( { 'background-image': '' } );
+	SetMovieProcessing( group, true );
+
+	var fd = new FormData();
+	AppendImageToFormData( fd, 'movie_thumb|assets|movie_screenshot|legacy', filename, file );
+	fd.append( 'movieItemID', itemid );
+	fd.append( 'sessionid', g_sessionID );
+
+	jQuery.ajax( { url: 'https://partner.steamgames.com/admin/game/moviesetdata/' + baseitemid, type: 'POST', data: fd, processData: false, contentType: false } )
+	.done( function( data )
+	{
+		$J( screenshot ).css( { 'background-image': 'url(' + data.screenshot + ')' } );
+		SetMovieProcessing( group, false );
+	} )
+	.fail( function( jqXHR, textStatus )
+	{
+		SetMovieError( group, 'An error occurred while uploading this screenshot. Please reload this page and try again.' );
+		SetMovieProcessing( group, false );
+	} );
+}
+'''
+AppendImageToFormData = '''
+function AppendImageToFormData( fd, key, filename, img )
+{
+	var data = img.src;
+	if ( data.slice( 0, 10 ) !== 'data:image' )
+	{
+		var can = jQuery("<canvas/>")[0];
+		var ctx = can.getContext('2d');
+		ctx.canvas.width = img.width;
+		ctx.canvas.height = img.height;
+		ctx.drawImage(img, 0, 0);
+		data = can.toDataURL( "image/png" );
+	}
+	var blob = DataURItoBlob( data );
+	fd.append( key, blob, filename );
+}
+'''
+DataURItoBlob = '''
+function DataURItoBlob( dataURI )
+{
+	var splitpoint = dataURI.indexOf( ',' );
+	var binary = atob( dataURI.slice( splitpoint + 1 ) );
+	var mimetype = dataURI.slice( 5, splitpoint ).split( ';' )[ 0 ];
+	var array = [];
+	for(var i = 0; i < binary.length; i++) {
+		array.push(binary.charCodeAt(i));
+	}
+	return new Blob([new Uint8Array(array)], {type: mimetype});
+}
+'''
+SetMovieProcessing = '''
+function SetMovieProcessing( group, enabled )
+{
+	var processing = $J( group ).find( '.movie_processing' )[0];
+	processing = $J( processing );
+
+	if ( enabled )
+		processing.addClass( 'processing' );
+	else
+		processing.removeClass( 'processing' );
+}
+'''
+SetMovieError = '''
+function SetMovieError( group, text, bShowRetry )
+{
+	var error = $J( group ).find( '.movie_error' )[0];
+	error = $J( error );
+
+	var retry = $J( group ).find( '.movie_error_retry')[0];
+	retry = $J( error );
+
+	var errorText = error.find( '.movie_error_text')[0];
+	errorText = $J( errorText );
+
+	error.addClass( 'error' );
+	errorText.text( text );
+
+	if ( bShowRetry )
+		retry.show();
+	else
+		retry.hide();
+}
+'''
+MovieNameChanged = '''
+function MovieNameChanged( itemid, target )
+{
+
+	var group = $J( target ).closest( '.movie_group' );
+	var inputs = group.find( '.movie_name_input');
+	for ( var i = 0; i < inputs.length; i++ )
+	{
+		if ( inputs[i] == target )
+			continue;
+
+		inputs[i].value = target.value;
+	}
+
+	SetRelatedMovieName( itemid, target.value );
+	UpdateRelatedMovieSelects();
+}
+'''
+SetRelatedMovieName = '''
+function SetRelatedMovieName( itemid, name )
+{
+	g_rgRelatedMovies[ itemid ]= name;
+}
+'''
+UpdateRelatedMovieSelects = '''
+function UpdateRelatedMovieSelects()
+{
+	// update all dropdowns
+	var selects = $J( 'select[name="app[movie][base_movie]"]' );
+	for ( var i = 0; i < selects.length; i++ )
+	{
+		var select = $J( selects[i] );
+		var origItemID = select.data( 'origitemid' );
+		var origItemName = select.data( 'origitemname' );
+		var trailerID = select.data( 'trailerid' );
+
+		var selected = select.val();
+		select.empty();
+
+		var newOption = $J( '<option value=""></option>' );
+		select.append( newOption );
+
+		if ( origItemID && !g_rgRelatedMovies[ origItemID ]	 )
+		{
+			var newOption = $J( '<option/>', { value: origItemID } ).text( origItemName );
+			if ( origItemID == selected )
+				newOption.prop('selected', true);
+
+			select.append( newOption );
+		}
+
+		$J.each( g_rgRelatedMovies, function( key, value )
+		{
+			if ( key == trailerID )
+				return;
+
+			var newOption = $J( '<option/>', { value: key } ).text( value );
+			if ( key == selected )
+				newOption.prop('selected', true);
+
+			select.append( newOption );
+		});
+	}
+}
+'''
+ToggleCheckbox = '''
+function ToggleCheckbox( id )
+{
+	var input = $J( '#' + id + '_input');
+	var bChecked = ( input.is(":checkbox") ) ?
+		input.is(":checked") : (input.val() && input.val() != 'false') ;
+
+	SetFancyCheckboxState( id, !bChecked );
+}
+'''
+SetFancyCheckboxState = '''
+function SetFancyCheckboxState( id, bChecked )
+{
+	var bCurrentState = GetFancyCheckboxState( id );
+	if ( bChecked == bCurrentState )
+	{
+		return;
+	}
+
+	if ( bChecked )
+	{
+		SetFancyCheckboxChecked( id );
+	}
+	else
+	{
+		SetFancyCheckboxUnchecked( id );
+	}
+}
+'''
+SetFancyCheckboxChecked = '''
+function SetFancyCheckboxChecked( id )
+{
+	var input = $J( '#' + id + '_input');
+	if ( input.is(':disabled') )
+		return;
+
+	if ( input.is(":checkbox") )
+		input.prop( "checked", true );
+	else
+		input.val( "true" );
+
+	$J('#' + id + '_checked').show();
+	$J('#' + id + '_unchecked').hide();
+
+	input.change();
+}
+'''
+SetFancyCheckboxUnchecked = '''
+function SetFancyCheckboxUnchecked( id )
+{
+	var input = $J('#' + id + '_input');
+	if ( input.is(':disabled') )
+		return;
+
+	if ( input.is(":checkbox") )
+		input.prop( "checked", false );
+	else
+		input.val( '' );
+
+	$J('#' + id + '_checked').hide();
+	$J('#' + id + '_unchecked').show();
+
+	input.change();
+}
+'''
+GetFancyCheckboxState = '''
+function GetFancyCheckboxState( id )
+{
+	var input = $J( '#' + id + '_input');
+	var bChecked = false;
+	if ( input.is(":checkbox") )
+		bChecked = input.is( ':checked' );
+	else
+		bChecked = (input.val() == "true" || input.val() == "1" || input.val() == 'on');
+
+	return bChecked;
+}
+'''
+VisibilityCheckboxChanged = '''
+function VisibilityCheckboxChanged( id )
+{
+	var bChecked = GetFancyCheckboxState( 'checkbox_visibility_' + id );
+
+	if ( bChecked )
+	{
+		$J( '#checkbox_highlight_ctn_' + id ).show();
+	}
+	else
+	{
+		$J( '#checkbox_highlight_ctn_' + id ).hide();
+	}
+}
+'''
+
+ConfirmDeleteTrailer = '''
+function ConfirmDeleteTrailer( ele )
+{
+	var bDelete = confirm( 'Are you sure you want to delete this trailer?' );
+	if ( bDelete )
+	{
+		// add the hidden input to indicate delete
+		$J( ele ).append( '<input type="hidden" name="delete_trailer" value="delete">' );
+	}
+
+	return bDelete;
+}
+'''
+
+
+[pending_diff]
+path = "/apps/publishing/{app}"
+root = "#appFrame"
+identity = "#appFrame .appName"
+heading = "#appFrame .title2"
+heading_text = "Publish Changes"
+button = "#pre_publish_actions > a[onclick^='DiffApp(']"
+button_text = "View Diffs"
+handler = 'DiffApp( {app}, "technical" );'
+output = "#appDiff"
+request_path = "/apps/diff/{app}"
+scope = "technical"
+no_changes = "[No changes detected.]"
+
+# Native read-only workflow. No prepare, revert or publication handlers.
+[pending_diff.sources]
+DiffApp = '''
+function DiffApp( appid, section )
+{
+	$('appOutput').innerHTML = '';
+	$('appDiff').innerHTML = '';
+	ShowHideDiff( true );
+	ShowHideOutput( false );
+	AppsAjaxRequest( g_szBaseURL + "/apps/diff/" + appid,
+					{ 'section': section },
+					function( results )
+					{
+						theDiffs = results[ 'opened' ] + results[ 'diff' ];
+						if ( theDiffs == "" )
+						{
+							theDiffs = "[No changes detected.]";
+						}
+						$('appDiff').innerHTML = "<pre>" + theDiffs + "</pre>";
+					}
+				);
+}
+'''
+AppsAjaxRequest = '''
+function AppsAjaxRequest( requestUrl, hashParms, successClosure, requestMethod )
+{
+	if ( requestMethod == null ) requestMethod = 'post';
+
+	// ensure session ID is present if we're posting
+	if ( requestMethod.toLowerCase() == 'post' ) {
+		if ( !( 'sessionid' in hashParms ) ) {
+			hashParms[ 'sessionid' ] = g_sessionID;
+		}
+	}
+
+	new Ajax.Request( requestUrl,
+		{
+			requestHeaders: { 'Accept': 'application/json' },
+			method: requestMethod,
+			parameters: hashParms,
+			onSuccess: function( transport )
+			{
+				var results = transport.responseJSON;
+				if ( results )
+				{
+					successClosure( results );
+				}
+			}
+		} );
+}
+'''
+ShowHideDiff = '''
+function ShowHideDiff( bShow )
+{
+	if ( bShow )
+	{
+		ShowElement( "appDiff" )
+	}
+	else
+	{
+		HideElement( "appDiff" );
+	}
+}
+'''
+ShowHideOutput = '''
+function ShowHideOutput( bShow )
+{
+	if ( bShow )
+	{
+		ShowElement( "appOutput" )
+	}
+	else
+	{
+		HideElement( "appOutput" );
+	}
+}
+'''
+
+
+[build_review]
+path = "/apps/landing/{app}"
+root = ".AdminPageContent"
+identity = "#landingWelcome .appName"
+step = ".releaseStep"
+step_title = "Game Build"
+queue_text = "Your app build is in the review queue."
+opener = "a[onclick=\"showModal('confirm_build_ready_dialog'); return false;\"]"
+opener_text = "Mark as ready for review..."
+opener_handler = "showModal('confirm_build_ready_dialog'); return false;"
+dialog = "#confirm_build_ready_dialog"
+heading = "Mark build ready for review"
+notes = "#confirm_build_ready_dialog_textarea"
+submit = "#confirm_build_ready_submit"
+submit_path = "/apps/markbuildforreview/{app}"
+submit_text = "Update"
+
+[build_review.assertions.tested_on_another_pc]
+selector = "#confirm_build_ready_li_1"
+label = "I have tested my game on a different PC"
+[build_review.assertions.reviewers_can_access_all_content]
+selector = "#confirm_build_ready_li_2"
+label = "Steam's review team can access all the game's content"
+[build_review.assertions.all_listed_features_implemented]
+selector = "#confirm_build_ready_li_3"
+label = "My game contains all the features listed on the store page"
+[build_review.assertions.all_promised_languages_present]
+selector = "#confirm_build_ready_languages"
+label = "All promised languages are present in the build"
+
+# Session and AppID literals are parameterized; no account data belongs here.
+[build_review.sources]
+MarkBuildReadyForReview = '''
+function MarkBuildReadyForReview()
+		{
+			if ( !BAllBuildReadyCheckboxesChecked() )
+				return;
+
+			const text_area = document.getElementById( "confirm_build_ready_dialog_textarea" );
+			const strData = v_trim( text_area.value );
+			const ajaxData = { sessionid: "{sessionid}", notes: strData };
+
+			$J.ajax({
+				url: 'https://partner.steamgames.com/apps/markbuildforreview/{app}',
+				cache: false,
+				data: ajaxData,
+				type: "POST",
+				error: onAjaxFail,
+				success: function( response )
+				{
+					if( response.success == 1 )
+					{
+						location.reload();
+					} else {
+						alert("An error was encountered while processing your request: %1$s".replace('%1$s', response.message));
+					}
+				}
+			});
+		}
+'''
+BAllBuildReadyCheckboxesChecked = '''
+function BAllBuildReadyCheckboxesChecked()
+		{
+			return $J( '#confirm_build_ready_dialog .confirm_build_ready_checkbox:not(:checked)' ).length == 0;
+		}
+'''
+UpdateBuildReadySubmitState = '''
+function UpdateBuildReadySubmitState()
+		{
+			const bEnabled = BAllBuildReadyCheckboxesChecked();
+			$J( '#confirm_build_ready_submit' ).prop( 'disabled', !bEnabled ).toggleClass( 'btn_disabled', !bEnabled );
+		}
+'''
+showModal = '''
+function showModal( contentEl, bExplicitDismisalOnly, bIgnoreResizeAndScrollEvents )
+{
+	var cEl = $(contentEl);
+	if ( cEl.is_visible_modal )
+	{
+		modalSizing( cEl );
+		return;
+	}
+
+	var bgEl = $('modalBG');
+	if(!bgEl)
+	{
+		bgEl = document.createElement('div');
+		bgEl.id = 'modalBG';
+	}
+	if ( bgEl.effect )
+		bgEl.effect.cancel();
+	bgEl.setOpacity( 0 );
+	bgEl.effect = new Effect.Appear( bgEl, { from: 0.0, to: 0.7, duration: 0.4 } );
+
+
+	// make sure we're save to position relative to body
+	if ( cEl.parentNode != document.body )
+		$(document.body).appendChild( cEl );
+
+	cEl.show();
+
+	if ( !g_bIsMobileController )
+	{
+		modalSizing( cEl );
+
+		cEl.sizingListener = modalSizing.bind( null, cEl );
+	}
+
+	// skip registering the resize/scroll events on iphone as we don't calculate the position correctly
+	if ( !Prototype.Browser.MobileSafari && !g_bIsMobileController && ( bIgnoreResizeAndScrollEvents == null || bIgnoreResizeAndScrollEvents == false ) )
+	{
+		Event.observe( window, 'resize', cEl.sizingListener );
+		Event.observe( window, 'scroll', cEl.sizingListener );
+	}
+
+	if ( !bExplicitDismisalOnly )
+	{
+		cEl.identify(); 	//ask prototype to generate an id
+		RegisterPopupDismissal( hideModal.bind( null, cEl ), cEl );
+	}
+
+	cEl.is_visible_modal = true;
+}
+'''
+onAjaxFail = '''
+function onAjaxFail( xhr )
+{
+	var msg = "An error has occurred. Please try again later";
+	try{
+		var data = $J.parseJSON( xhr.responseText );
+		if( data.message )
+			msg = data.message;
+
+	} catch(e) {};
+	ShowAlertDialog( "Error", msg );
+}
+'''
+v_trim = '''
+function v_trim( str )
+{
+	if ( str.trim )
+		return str.trim();
+	else
+	{
+		return str.replace(/^\s+/, '').replace(/\s+$/, '');
+	}
+}
+'''

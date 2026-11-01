@@ -148,6 +148,14 @@ pub async fn fields(driver: &WebDriver, app: u32, name: &str) -> Result<Value> {
             }
         }
     }
+    if name == "graphicalassets" {
+        report["manual_actions"] = json!([{
+            "action": "placement_tool",
+            "owner": "human",
+            "status": "not_verified",
+            "message": "Ask the user to review Placement Tool and complete any required visual placement choices after artwork uploads. Skip repeating this request when the user has already confirmed completion for the current artwork. Asset counters do not verify placement completion."
+        }]);
+    }
     Ok(report)
 }
 
@@ -249,6 +257,7 @@ pub async fn set(
     reference: &str,
     target: &Value,
 ) -> Result<Change> {
+    crate::typography::validate_value(target)?;
     let element = control(driver, app, name, reference).await?;
     let before = value(&element).await?;
     let kind = element.attr("type").await?.unwrap_or_default();
@@ -375,6 +384,16 @@ pub fn summary(report: &Value) -> String {
                 continue;
             }
             let r = &tab["report"];
+            if let Some(actions) = r["manual_actions"].as_array() {
+                for action in actions {
+                    out.push_str(&format!(
+                        "  Manual step: {}\n",
+                        action["message"]
+                            .as_str()
+                            .unwrap_or("Human review required")
+                    ));
+                }
+            }
             if let Some(required) = r["required"].as_array() {
                 for field in required {
                     out.push_str(&format!(
@@ -399,4 +418,27 @@ pub fn summary(report: &Value) -> String {
         }
     }
     out
+}
+
+/// Inspect only structural controls within the reviewed Localization tab.
+pub async fn localization_inspect(driver: &WebDriver, app: u32) -> Result<Value> {
+    let root = tab(driver, app, "localization").await?;
+    let result = driver.execute(r#"
+        const root=arguments[0];
+        const handler=e=>{const s=e.getAttribute('onclick')||e.getAttribute('onchange')||'';return s.match(/(?:return\s+)?([A-Za-z_$][\w$]*)\s*\(/)?.[1]||null;};
+        return {
+            text:root.innerText,
+            form:{action:new URL(root.closest('form').action).pathname,method:root.closest('form').method,enctype:root.closest('form').enctype,onsubmit:root.closest('form').getAttribute('onsubmit')},
+            nativeHandlers:Array.from(root.querySelectorAll('button')).filter(e=>handler(e)).map(e=>({name:handler(e),attribute:e.getAttribute('onclick'),source:typeof window[handler(e)]==='function'?window[handler(e)].toString():null})),
+            controls:Array.from(root.querySelectorAll('button,input:not([type=hidden]):not([type=password]),select,form')).map(e=>({
+                tag:e.tagName,id:e.id,name:e.name||null,type:e.type||null,
+                text:e.tagName==='BUTTON'?e.innerText:null,
+                accept:e.accept||null,method:e.method||null,enctype:e.enctype||null,
+                form:e.form?.id||null,handler:handler(e),
+                action:e.tagName==='FORM'?new URL(e.action).pathname:null,
+                options:e.tagName==='SELECT'?Array.from(e.options).map(o=>({value:o.value,text:o.text})):null
+            }))
+        };
+    "#, vec![root.to_json()?]).await?;
+    Ok(result.json().clone())
 }

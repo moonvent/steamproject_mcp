@@ -14,10 +14,104 @@ pub struct Templates {
     pub fields: BTreeMap<String, Field>,
     pub localization: Localization,
     pub localization_download: LocalizationDownload,
+    pub localization_import: Option<LocalizationImport>,
     #[serde(default)]
     pub technical: BTreeMap<String, TechnicalPage>,
     pub achievement_icons: Option<AchievementIcons>,
     pub tag_wizard: Option<TagWizard>,
+    pub client_images: Option<ClientImages>,
+    pub trailers: Option<Trailers>,
+    pub pending_diff: Option<PendingDiff>,
+    pub build_review: Option<BuildReview>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BuildReview {
+    pub path: String,
+    pub root: String,
+    pub identity: String,
+    pub step: String,
+    pub step_title: String,
+    pub queue_text: String,
+    pub opener: String,
+    pub opener_text: String,
+    pub opener_handler: String,
+    pub dialog: String,
+    pub heading: String,
+    pub notes: String,
+    pub submit: String,
+    pub submit_path: String,
+    pub submit_text: String,
+    pub sources: BTreeMap<String, String>,
+    pub assertions: BTreeMap<String, BuildReviewAssertion>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BuildReviewAssertion {
+    pub selector: String,
+    pub label: String,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PendingDiff {
+    pub path: String,
+    pub root: String,
+    pub identity: String,
+    pub heading: String,
+    pub heading_text: String,
+    pub button: String,
+    pub button_text: String,
+    pub handler: String,
+    pub output: String,
+    pub request_path: String,
+    pub scope: String,
+    pub no_changes: String,
+    pub sources: BTreeMap<String, String>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trailers {
+    pub root: String,
+    pub create_form: String,
+    pub list: String,
+    pub card: String,
+    pub video_drop: String,
+    pub thumbnail_drop: String,
+    pub thumbnail: String,
+    pub save: String,
+    pub delete: String,
+    pub delete_confirmation: String,
+    pub create_path: String,
+    pub save_path: String,
+    pub categories: BTreeMap<String, String>,
+    pub languages: Vec<String>,
+    pub sources: BTreeMap<String, String>,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientImages {
+    pub path: String,
+    pub root: String,
+    pub identity: String,
+    pub heading: String,
+    pub heading_text: String,
+    pub previews: Vec<String>,
+    pub action: String,
+    pub file: String,
+    pub submit: String,
+    pub callback: String,
+    pub response: String,
+    pub convert: String,
+    pub max_bytes: u64,
+    pub slots: BTreeMap<String, ClientImageSlot>,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientImageSlot {
+    pub form: String,
+    pub request_type: String,
+    pub preview: String,
+    pub accept: String,
 }
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -69,6 +163,16 @@ pub struct TechnicalField {
     pub tag: String,
     pub input_type: Option<String>,
 }
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalizationImport {
+    pub file: String,
+    pub button: String,
+    pub button_text: String,
+    pub handler_attribute: String,
+    pub handler_source: String,
+    pub action_path_prefix: String,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalizationDownload {
@@ -80,6 +184,8 @@ pub struct LocalizationDownload {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
+    #[serde(default = "default_entry_path")]
+    pub entry_path: String,
     pub origin: String,
     pub path_prefix: String,
     pub form_selector: String,
@@ -114,6 +220,218 @@ pub struct Localization {
 
 pub fn parse(text: &str) -> Result<Templates> {
     let t: Templates = toml::from_str(text).context("Invalid page templates")?;
+    if let Some(p) = &t.build_review {
+        ensure!(
+            p.path == "/apps/landing/{app}"
+                && p.root == ".AdminPageContent"
+                && p.identity == "#landingWelcome .appName"
+                && p.step == ".releaseStep"
+                && p.step_title == "Game Build"
+                && p.queue_text == "Your app build is in the review queue."
+                && p.opener
+                    == "a[onclick=\"showModal('confirm_build_ready_dialog'); return false;\"]"
+                && p.opener_text == "Mark as ready for review..."
+                && p.opener_handler == "showModal('confirm_build_ready_dialog'); return false;"
+                && p.dialog == "#confirm_build_ready_dialog"
+                && p.heading == "Mark build ready for review"
+                && p.notes == "#confirm_build_ready_dialog_textarea"
+                && p.submit == "#confirm_build_ready_submit"
+                && p.submit_path == "/apps/markbuildforreview/{app}"
+                && p.submit_text == "Update"
+                && p.assertions.len() == 4
+                && p.sources.len() == 6,
+            "Untrusted build-review recipe"
+        );
+        for (key, selector, label) in [
+            (
+                "tested_on_another_pc",
+                "#confirm_build_ready_li_1",
+                "I have tested my game on a different PC",
+            ),
+            (
+                "reviewers_can_access_all_content",
+                "#confirm_build_ready_li_2",
+                "Steam's review team can access all the game's content",
+            ),
+            (
+                "all_listed_features_implemented",
+                "#confirm_build_ready_li_3",
+                "My game contains all the features listed on the store page",
+            ),
+            (
+                "all_promised_languages_present",
+                "#confirm_build_ready_languages",
+                "All promised languages are present in the build",
+            ),
+        ] {
+            ensure!(
+                p.assertions
+                    .get(key)
+                    .is_some_and(|a| a.selector == selector && a.label == label),
+                "Changed build-review assertion {key}"
+            );
+        }
+        for name in [
+            "MarkBuildReadyForReview",
+            "BAllBuildReadyCheckboxesChecked",
+            "UpdateBuildReadySubmitState",
+            "showModal",
+            "onAjaxFail",
+            "v_trim",
+        ] {
+            ensure!(
+                p.sources
+                    .get(name)
+                    .is_some_and(|s| s.trim_start().starts_with(&format!("function {name}("))),
+                "Missing reviewed build-review handler {name}"
+            );
+        }
+        ensure!(
+            p.sources["MarkBuildReadyForReview"]
+                .matches("{sessionid}")
+                .count()
+                == 1
+                && p.sources["MarkBuildReadyForReview"].contains("/apps/markbuildforreview/{app}"),
+            "Invalid parameterized build-review handler"
+        );
+    }
+    if let Some(p) = &t.pending_diff {
+        ensure!(
+            p.path == "/apps/publishing/{app}"
+                && p.root == "#appFrame"
+                && p.identity == "#appFrame .appName"
+                && p.heading == "#appFrame .title2"
+                && p.heading_text == "Publish Changes"
+                && p.button == "#pre_publish_actions > a[onclick^='DiffApp(']"
+                && p.button_text == "View Diffs"
+                && p.handler == "DiffApp( {app}, \"technical\" );"
+                && p.output == "#appDiff"
+                && p.request_path == "/apps/diff/{app}"
+                && p.scope == "technical"
+                && p.no_changes == "[No changes detected.]"
+                && p.sources.len() == 4,
+            "Untrusted pending-diff recipe"
+        );
+        for name in [
+            "DiffApp",
+            "AppsAjaxRequest",
+            "ShowHideDiff",
+            "ShowHideOutput",
+        ] {
+            ensure!(
+                p.sources
+                    .get(name)
+                    .is_some_and(|s| s.trim_start().starts_with(&format!("function {name}("))),
+                "Missing reviewed diff handler {name}"
+            );
+        }
+        ensure!(
+            p.sources["DiffApp"].contains("\"/apps/diff/\""),
+            "Diff handler has an unreviewed read route"
+        );
+    }
+    if let Some(p) = &t.trailers {
+        ensure!(
+            p.root == "#tab_movies_content"
+                && p.create_form == "#CreateMovieForm"
+                && p.list == "#trailer_list"
+                && p.card == ".movie_group"
+                && p.video_drop == ".movie_upload_ui .drag_and_drop"
+                && p.thumbnail_drop == ".movie_screenshot .drag_and_drop"
+                && p.thumbnail == ".movie_screenshot"
+                && p.save == "button[type='submit'][name='trailer_action']"
+                && p.delete == ".movie_uploaded_ui button.movie_delete"
+                && p.delete_confirmation == "Are you sure you want to delete this trailer?"
+                && p.create_path == "/admin/game/moviecreate/"
+                && p.save_path == "/admin/game/moviesetdata/"
+                && p.categories.keys().map(String::as_str).collect::<Vec<_>>()
+                    == ["0", "1", "2", "3", "6"]
+                && !p.languages.is_empty(),
+            "Untrusted trailer recipe"
+        );
+        for name in [
+            "CreateMovieForApp",
+            "SetMovieData",
+            "RegisterMovieDragDrop",
+            "OnMovieDrop",
+            "AddMovieForUpload",
+            "UploadToS3",
+            "MovieUploadComplete",
+            "CheckMovieConvertStatus",
+            "SetMovieConvertState",
+            "OnMovieScreenshotDrop",
+            "LoadImageFilesForUpload",
+            "CreateImageReaderOnLoadFunc",
+            "OnIndividualImageLoaded",
+            "UploadMovieScreenshot",
+            "AppendImageToFormData",
+            "DataURItoBlob",
+            "SetMovieProcessing",
+            "SetMovieError",
+            "MovieNameChanged",
+            "SetRelatedMovieName",
+            "UpdateRelatedMovieSelects",
+            "ToggleCheckbox",
+            "SetFancyCheckboxState",
+            "SetFancyCheckboxChecked",
+            "SetFancyCheckboxUnchecked",
+            "GetFancyCheckboxState",
+            "VisibilityCheckboxChanged",
+            "ConfirmDeleteTrailer",
+        ] {
+            ensure!(
+                p.sources.get(name).is_some_and(|source| source
+                    .trim_start()
+                    .starts_with(&format!("function {name}("))),
+                "Missing reviewed trailer handler {name}"
+            );
+        }
+        ensure!(p.sources.len() == 28, "Unexpected trailer handlers");
+    }
+    if let Some(p) = &t.client_images {
+        ensure!(
+            p.path == "/apps/clientimages/{app}"
+                && p.root == "#appFrame"
+                && p.identity == ".appName"
+                && p.heading == "#appFrame h2"
+                && p.heading_text == "Client Images, Icons and Other Assets"
+                && p.previews == ["#appIco", "#appIcon", "#appIconMedium", "#appIconFull"]
+                && p.action == "/images/upload"
+                && p.callback == "ImageUploadCallback"
+                && p.file == "input[type='file'][name='image']"
+                && p.submit == "input[type='submit'][value='Upload']"
+                && p.convert == "#addappicon"
+                && p.response == "#upload_response"
+                && p.max_bytes == 3_000_000
+                && p.slots.len() == 2,
+            "Untrusted client image recipe"
+        );
+        for (key, form, kind, preview, accept) in [
+            (
+                "shortcut",
+                "#client_icon_upload_form",
+                "clienticon",
+                "#appIco",
+                ".png,.ico,image/x-icon",
+            ),
+            (
+                "app",
+                "#icon_upload_form",
+                "icon",
+                "#appIconFull",
+                ".png,.jpg,.jpeg,image/png,image/jpeg",
+            ),
+        ] {
+            let slot = p.slots.get(key).context("Missing client image slot")?;
+            ensure!(
+                slot.form == form
+                    && slot.request_type == kind
+                    && slot.preview == preview
+                    && slot.accept == accept,
+                "Untrusted client image slot"
+            );
+        }
+    }
     if let Some(p) = &t.tag_wizard {
         ensure!(
             p.origin == "https://partner.steamgames.com"
@@ -134,10 +452,21 @@ pub fn parse(text: &str) -> Result<Templates> {
             "Untrusted achievement icon upload recipe"
         );
     }
+    if let Some(p) = &t.localization_import {
+        ensure!(
+            p.action_path_prefix == "/admin/game/uploadloc/"
+                && p.handler_attribute == "SetFormAction('uploadloc');"
+                && p.button_text == "Upload Localization"
+                && p.handler_source
+                    == "function SetFormAction( action ) { $( 'gameform' ).action = 'https://partner.steamgames.com/admin/game/' + action + '/{item_id}'; }",
+            "Untrusted localization import route or handler"
+        );
+    }
     ensure!(t.version == 1, "Unsupported template version {}", t.version);
     ensure!(
         t.page.origin == "https://partner.steamgames.com"
             && t.page.path_prefix == "/admin/game/edit/"
+            && t.page.entry_path == "/admin/game/editbyappid/"
             && t.page.save_path_prefix == "/admin/game/save/",
         "Untrusted page origin or form route in template"
     );
@@ -407,4 +736,22 @@ pub async fn by_reference(driver: &WebDriver, tab: &str, reference: &str) -> Res
         "No reviewed field template for this reference; inspect and add a recipe before editing",
     )?;
     field(driver, key).await
+}
+
+fn default_entry_path() -> String {
+    "/admin/game/editbyappid/".into()
+}
+
+#[cfg(test)]
+mod localization_import_recipe_tests {
+    #[test]
+    fn rejects_import_publication_routes_and_changed_handler_source() {
+        let source = include_str!("../templates/store.toml");
+        assert!(super::parse(source).is_ok());
+        assert!(
+            super::parse(&source.replace("/admin/game/uploadloc/", "/admin/game/publish/"))
+                .is_err()
+        );
+        assert!(super::parse(&source.replace("+ action +", "+ 'publish' +")).is_err());
+    }
 }

@@ -89,7 +89,7 @@ native Chrome capture (`--video`). Never capture login or Steam Guard pages.
 - Store draft saves and reload verification have been exercised with authorized
   text, contact, and requirement updates. No store page publication was performed.
 - Complex Controller Support widgets, platform controls without reviewed recipes,
-  Tag Wizard operations, localization import, and asset-specific upload confirmation
+  Tag Wizard operations and asset-specific upload confirmation
   still need dedicated adapters. Do not silently bypass recipes to handle them.
 - Screenshots/journals and exports may contain confidential information. Keep them
   private, including handoff artifacts; scan staged files before pushing code.
@@ -195,6 +195,22 @@ backups under `apps/<app-id>/schema-backups/`.
   read both schemas, reopen each editor and compare the full responses. Preserve
   their actual values and tokens; do not substitute earlier suggested values.
 
+## Learning demonstrated actions
+
+When the user says "record the action" or demonstrates a workflow, they mean
+learn and preserve how to perform it so the assistant can do it later. A video
+or a snapshot of the final result alone does not fulfill that request.
+Start continuous private tab recording before the demonstration and confirm it
+is active. Operation-scoped --video does not capture manual steps between commands.
+Explain capture gaps such as system file dialogs and other tabs. Do not navigate
+or run conflicting utility recordings while the user demonstrates the workflow.
+After completion, inspect the sequence and native controls, preserve private
+evidence, and document the reusable procedure in English without account data.
+For automation, implement reviewed template recipes and an adapter with identity,
+control semantics, acknowledgement and persistence checks. Distinguish observed
+steps from verified automation; report gaps instead of inventing them. Learning
+a procedure does not authorize unrelated live writes, deletion or publication.
+
 ## Autonomy and confirmations
 
 The user prefers completing requested work without questions about routine steps.
@@ -214,14 +230,70 @@ materially different content to avoid a necessary clarification.
 
 Ask only when a missing decision materially affects the result, instructions
 conflict, a new destructive/publication action lacks authorization, or the runtime
-requires permission. Publication always needs an explicit user request and remains
-unsupported by this utility. Do not treat an earlier creation request as consent
+requires permission. The assistant and utility must never publish changes, even
+if a future user request asks for publication. Offer read-only pre-publication
+diff inspection instead; publication is exclusively a manual user action. Do not
+implement publication controls or invoke them while learning the diff workflow.
+Do not treat an earlier creation request as consent
 to delete records, publish drafts or make unrelated changes.
 
 These preferences do not change sandbox, GUI, network or filesystem permissions.
 Use required escalation tools when those boundaries block an authorized action;
 explain that source briefly. Prefer applicable reusable command approvals over
 repeated one-off prompts, without asking for unrestricted interpreter rules.
+
+## Game build review submission
+
+build-review reads the active app's landing-page Game Build status and the native
+submission checklist, including promised features and languages. build-review-plan
+previews a definition without opening/submitting the form. build-review-submit
+uses the demonstrated Mark as ready for review modal and Update button to add the
+app build to Valve's review queue. This is separate from prohibited publication.
+It does not upload a binary, choose a build ID/branch or release the game.
+
+Definitions require notes (empty is allowed), exact features/languages arrays from
+the fresh read, and explicit attestations tested_on_another_pc,
+reviewers_can_access_all_content, all_listed_features_implemented and
+all_promised_languages_present. All four must be true for a submission. These are
+claims requiring actual user confirmation for the build being submitted; never
+infer them from completed store text, checked UI left from another request or
+planned features. Store-text translations do not establish in-game languages.
+The utility does not independently test the build or prove those claims.
+
+Use already authorized concrete instructions without adding routine approval
+gates. A request to implement this workflow does not authorize live submissions
+as tests. No pending store/schema changes may exist. Private before/request/filled/
+response/after backups precede submission. A persistent build-review-operation.json
+guard blocks retries after uncertain outcomes. Inspect build-review and backups
+before build-review-discard, which only clears the guard and cannot undo/cancel a
+review. An app already in the queue cannot be submitted again by this adapter.
+
+Native acknowledgement and queue state after reload establish submission; saved
+notes are not exposed on the landing page for independent readback. Do not claim
+notes persistence beyond native submission. Credentials in notes/artifacts must
+stay private. No resubmission, cancellation, store-page review submission or
+publication adapter is provided. See README for request fields and acceptance.
+
+## Read-only pre-publication diff
+
+Use pending-diff to navigate to the active app's technical Publish page and click
+only View Diffs. This invokes the reviewed read-only native DiffApp handler, whose
+transport uses POST /apps/diff/{app}. The HTTP method does not make this a draft
+Save. Do not invoke Prepare for Publishing, Revert Changes or publication controls.
+Neither the assistant nor the utility may publish, including on a future request.
+
+The command returns technical-scope sections and revisions, exact added/removed
+text and context runs. Omitted unchanged context is marked explicitly. Loading,
+malformed results and failed requests are errors, not an empty change list; only
+the exact native no-changes marker establishes an empty diff. A result with opened
+sections but no textual changes is reported separately. All content and raw native
+markup snapshots stay under private apps/<app-id>/pending-diffs/<timestamp>/.
+Account names in revision notices must not enter repository examples or fixtures.
+No pending local store/schema edits may exist before this navigation.
+
+This adapter covers the demonstrated technical settings diff only. Do not claim
+coverage of store-page text, assets, trailers, pricing or other publishing scopes.
+See README for the command and result fields. Keep screenshots/journal enabled.
 
 ## Reading tags
 
@@ -234,3 +306,101 @@ Per-tag descriptions are not extracted; null is unavailable data, not a definiti
 Separate-tab switching, step navigation and general tag writes remain unsupported.
 Keep app-specific tag snapshots and explanations in private storage. The headless
 fixture verifies extraction, token filtering, identity and schema rejection.
+
+## Trailer uploads and settings
+
+Use trailers to read the complete ordered draft list. trailer-plan validates a
+new upload locally and checks native controls without allocating a record.
+trailer-upload takes definition (file, optional thumbnail and complete settings)
+and optional timeout_seconds. It creates a native record, uploads through Steam's
+cloud handler, waits for conversion, uploads the optional thumbnail, saves the
+card settings and verifies the full list after reload. trailer-configure takes
+trailer_id, settings and optional thumbnail for an existing converted trailer.
+Settings require name, category, language, visible, highlighted and all_ages;
+do not invent age suitability or visibility choices. Categories are returned by
+the reviewed recipe (Gameplay is "1"). Use the exact ID from trailers.
+
+Video inputs require ffprobe and MP4/MOV/WMV; thumbnails require 1920x1080 PNG/JPEG.
+Private source/image and full-list backups precede mutations. A persistent
+trailer-operation.json guard survives utility restarts after uncertain failures.
+Use trailers and trailer-wait to inspect/wait, then trailers-discard only after
+reviewing private backups. Discard does not delete records or undo uploads/Saves.
+Do not retry creation blindly. No pending store/schema edits may exist.
+
+The offline browser fixture exercises native creation, cloud upload/conversion,
+thumbnail and settings Save with simulated responses. Live extraction is checked;
+automated live writes still require acceptance using specifically authorized
+content. trailer-delete requires trailer_id and expected_name from a fresh read.
+It uses the reviewed native X and exact confirmation, backs up the full list and
+thumbnail images, then reloads and verifies that only the requested trailer was
+removed. It is immediate deletion with no extra Save; discard cannot undo it.
+Trailers referenced by another trailer's base and unconverted trailers are
+rejected. Never delete another record just to test the adapter. The local fixture
+checks native confirmation, cancellation and rejection of an unexpected dialog.
+Replacement, reordering, base/country editing and publication are unsupported.
+Native conversion state "published" means video readiness and
+does not establish store-page publication. See README and docs/trailer-workflow.md.
+
+## Installation client icons
+
+Use `client-images` to inspect the active app's separate Installation → Client
+Images page. `client-icon-upload` takes `slot` (`shortcut` or `app`) and `file`.
+Requires no pending store/schema edits. Shortcut accepts 256/512 square PNG;
+App Icon requires 184x184 JPEG; both are limited to 3,000,000 bytes. Native ICO,
+Mac ICNS and Linux ZIP uploads are unsupported. These assets are not localized.
+Shortcut upload disables automatic App Icon conversion. Upload immediately saves
+an image draft, with private image/source backups, native acknowledgement and
+all preview URLs checked after reload. No extra store Save or publication.
+After an uncertain failure, inspect `client-images` and the private backups before
+`client-images-discard`; discard only clears the local failure guard and does not
+undo uploads. Never retry an uncertain upload blindly. Other assets without native
+previews (Mac/Linux) are not read back by this adapter; do not claim coverage.
+
+
+## Placement Tool manual handoff
+
+Placement Tool requires human visual placement decisions. After graphical artwork
+uploads, remind the user to open Placement Tool, review the composition and
+complete its required confirmation steps. Wait for their completion report before
+calling this manual step done; do not select placement automatically. Do not ask
+again for the current artwork when completion is already confirmed in the session
+or private continuation note. New artwork may require another review.
+
+Graphical asset `fields` and `audit` reports include a `manual_actions` reminder
+with `action: placement_tool`, `owner: human`, and `status: not_verified`. This is
+a workflow reminder, not detected missing placement or proof of failed saving.
+Asset counters do not establish placement completion. Keep completion reports
+and account-specific evidence in private storage.
+
+
+## Text punctuation
+
+Use only ASCII hyphen-minus (-) for dashes in newly authored prose, store text,
+translations, code comments, documentation and agent replies. Do not introduce
+Unicode dashes. Preserve raw backups and exported source files unchanged.
+
+## Translation jobs
+
+Use `translate-localization --help` and README for provider/model selection.
+Translate only languages present in the fresh export. Each fresh CLI agent gets
+one target language, with sequential execution and private artifacts. Do not
+supply the browser profile or Steam credentials to translators. Preserve original
+exports. Models are user-selectable; an omitted model uses the installed CLI's
+default. List codes and readable labels with --list before running a job.
+Use localization-import-check against a fresh export before native import and
+--verify against another export afterward. Use localization-import-plan then import-localization in the browser JSON
+interface for reviewed native import; manual import remains an alternative. A translated
+local file is not proof of a Steam draft Save. Do not publish automatically.
+
+
+## Native localization imports
+
+For completed translation jobs, use localization-import-plan with job, review the
+preview, then import-localization with the same job. The operation validates native
+controls, backs up a fresh source export, submits a private copy and verifies the
+complete result after reload via another All Languages export. It saves a draft,
+not a publication. No pending store/schema edits may exist. If it fails after file
+selection, inspect export-localization and private import response/backups before
+localization-import-discard. Discard clears the guard only; it does not undo the
+upload. Never retry an uncertain import blindly. The offline import-check command
+still supports human/manual imports with full before/after export comparison.

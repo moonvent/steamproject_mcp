@@ -1,11 +1,18 @@
 mod achievement_icons;
 mod browser;
+mod build_review;
+mod client_images;
+mod localization;
+mod localization_import;
 mod paths;
+mod pending_diff;
 mod recording;
 mod store;
 mod tags;
 mod technical;
 mod templates;
+mod trailers;
+mod typography;
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
 use serde::Deserialize;
@@ -39,6 +46,8 @@ enum Command {
     ValidateAchievementIcon {
         file: PathBuf,
     },
+    TranslateLocalization(localization::Translate),
+    LocalizationImportCheck(localization::ImportCheck),
     Check,
     Open {
         #[arg(long, default_value = "http://127.0.0.1:9515")]
@@ -59,7 +68,46 @@ enum Command {
 #[serde(tag = "command", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
     Audit,
+    BuildReview,
+    BuildReviewPlan {
+        definition: build_review::Definition,
+    },
+    BuildReviewSubmit {
+        definition: build_review::Definition,
+    },
+    BuildReviewDiscard,
+    PendingDiff,
+    Trailers,
+    TrailerDelete {
+        trailer_id: String,
+        expected_name: String,
+    },
+    TrailerPlan {
+        definition: trailers::Upload,
+    },
+    TrailerUpload {
+        definition: trailers::Upload,
+        #[serde(default = "trailer_timeout")]
+        timeout_seconds: u64,
+    },
+    TrailerConfigure {
+        trailer_id: String,
+        settings: trailers::Settings,
+        thumbnail: Option<PathBuf>,
+    },
+    TrailerWait {
+        trailer_id: String,
+        #[serde(default = "trailer_timeout")]
+        timeout_seconds: u64,
+    },
+    TrailersDiscard,
     Tags,
+    ClientImages,
+    ClientIconUpload {
+        slot: String,
+        file: PathBuf,
+    },
+    ClientImagesDiscard,
     TechnicalInspect {
         section: String,
     },
@@ -85,10 +133,21 @@ enum Request {
     },
     SchemaSave,
     SchemaDiscard,
-    StoreOpen,
+    StoreOpen {
+        #[serde(default)]
+        item_id: Option<u64>,
+    },
     Read,
     Pull,
     ExportLocalization,
+    LocalizationInspect,
+    LocalizationImportPlan {
+        job: PathBuf,
+    },
+    ImportLocalization {
+        job: PathBuf,
+    },
+    LocalizationImportDiscard,
     Plan,
     Fill,
     Save,
@@ -118,9 +177,14 @@ enum Request {
         file: PathBuf,
     },
 }
+fn trailer_timeout() -> u64 {
+    1800
+}
 #[derive(Default)]
 struct Pending {
+    localization_attempted: bool,
     icon_attempted: bool,
+    client_attempted: bool,
     store: Option<(store::Store, store::Snapshot)>,
     fields: Vec<browser::Change>,
     schema: Option<technical::Plan>,
@@ -205,6 +269,14 @@ async fn run() -> Result<()> {
             "Config: {}",
             config_path.context("Missing config")?.display()
         ),
+        Command::LocalizationImportCheck(options) => {
+            let app = config.context("Missing config")?.app_id;
+            println!("{}", localization::import_check(app, options)?);
+        }
+        Command::TranslateLocalization(options) => {
+            let app = config.context("Missing config")?.app_id;
+            println!("{}", localization::translate(app, options).await?);
+        }
         Command::Check => {
             let config = config.context("Missing config")?;
             store::desired(&config_path.context("Missing path")?, &config)?;
@@ -238,8 +310,8 @@ async fn run() -> Result<()> {
                 if headless{return smoke(&driver,video).await;}
                 let config=config.context("Missing config")?;
                 let config_path=config_path.context("Missing config path")?;
-                driver.goto(format!("https://partner.steamgames.com/apps/landing/{}",config.app_id)).await?;
-                if let Ok(link)=driver.find(By::Css("a[href*='/admin/game/edit/']")).await{link.click().await?;}
+                let template = templates::load()?;
+                driver.goto(format!("{}{}{}", template.page.origin, template.page.entry_path, config.app_id)).await?;
                 if json_mode{println!("{}",json!({"event":"ready","app_id":config.app_id,"config":config_path}));}
                 else{println!("Steamworks: sign in, then open Edit Store Page. help lists commands. Config: {}",config_path.display());}
                 let mut pending=Pending::default();
@@ -286,10 +358,19 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             .and_then(Value::as_str)
             .context("Request needs command")?;
         let allowed: &[&str] = match command {
+            "trailer-plan" => &["command", "definition"],
+            "build-review-plan" | "build-review-submit" => &["command", "definition"],
+            "trailer-delete" => &["command", "trailer_id", "expected_name"],
+            "trailer-upload" => &["command", "definition", "timeout_seconds"],
+            "trailer-configure" => &["command", "trailer_id", "settings", "thumbnail"],
+            "trailer-wait" => &["command", "trailer_id", "timeout_seconds"],
             "stat-plan" | "achievement-plan" => &["command", "definition"],
+            "client-icon-upload" => &["command", "slot", "file"],
             "technical-inspect" => &["command", "section"],
             "achievement-delete" | "stat-delete" => &["command", "api_name"],
             "achievement-icon-upload" => &["command", "api_name", "file", "gray"],
+            "localization-import-plan" | "import-localization" => &["command", "job"],
+            "store-open" => &["command", "item_id"],
             "fields" | "tab" => &["command", "tab"],
             "get" => &["command", "tab", "field"],
             "set" => &["command", "tab", "field", "value"],
@@ -303,16 +384,24 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         return Ok(serde_json::from_value(value)?);
     }
     match line {
-        "store-open" => Ok(Request::StoreOpen),
+        "trailers" => Ok(Request::Trailers),
+        "trailers-discard" => Ok(Request::TrailersDiscard),
+        "store-open" => Ok(Request::StoreOpen { item_id: None }),
         "stats" => Ok(Request::Stats),
         "achievements" => Ok(Request::Achievements),
         "schema-save" => Ok(Request::SchemaSave),
         "schema-discard" => Ok(Request::SchemaDiscard),
         "audit" => Ok(Request::Audit),
+        "build-review" => Ok(Request::BuildReview),
+        "build-review-discard" => Ok(Request::BuildReviewDiscard),
+        "pending-diff" => Ok(Request::PendingDiff),
         "tags" => Ok(Request::Tags),
+        "client-images" => Ok(Request::ClientImages),
+        "client-images-discard" => Ok(Request::ClientImagesDiscard),
         "read" => Ok(Request::Read),
         "pull" => Ok(Request::Pull),
         "export-localization" => Ok(Request::ExportLocalization),
+        "localization-inspect" => Ok(Request::LocalizationInspect),
         "plan" => Ok(Request::Plan),
         "fill" => Ok(Request::Fill),
         "save" => Ok(Request::Save),
@@ -360,6 +449,100 @@ async fn handle(
     request: Request,
     pending: &mut Pending,
 ) -> Result<Value> {
+    if build_review::guard(config.app_id)?.exists() {
+        ensure!(
+            matches!(
+                request,
+                Request::BuildReview | Request::BuildReviewDiscard | Request::Help | Request::Quit
+            ),
+            "Previous build-review submission is uncertain. Inspect current state and backups before build-review-discard; discard does not cancel a review"
+        );
+    }
+    if matches!(
+        request,
+        Request::BuildReview
+            | Request::BuildReviewPlan { .. }
+            | Request::BuildReviewSubmit { .. }
+            | Request::BuildReviewDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending local store/schema edits before using build-review commands"
+        );
+    }
+    if matches!(request, Request::PendingDiff) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending local edits before navigating to the technical diff"
+        );
+    }
+    if trailers::guard(config.app_id)?.exists() {
+        ensure!(
+            matches!(
+                request,
+                Request::Trailers
+                    | Request::TrailerWait { .. }
+                    | Request::TrailersDiscard
+                    | Request::Help
+                    | Request::Quit
+            ),
+            "An uncertain trailer operation is recorded privately. Inspect trailers and backups before trailers-discard. Discard does not undo remote changes"
+        );
+    }
+    if matches!(
+        request,
+        Request::Trailers
+            | Request::TrailerDelete { .. }
+            | Request::TrailerPlan { .. }
+            | Request::TrailerUpload { .. }
+            | Request::TrailerConfigure { .. }
+            | Request::TrailerWait { .. }
+            | Request::TrailersDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending store/schema edits before using trailers"
+        );
+    }
+    if pending.client_attempted {
+        ensure!(
+            matches!(
+                request,
+                Request::ClientImages
+                    | Request::ClientImagesDiscard
+                    | Request::Help
+                    | Request::Quit
+            ),
+            "Client icon upload was attempted; inspect current images and backups before client-images-discard and another write"
+        );
+    }
+    if matches!(
+        request,
+        Request::ClientImages | Request::ClientIconUpload { .. } | Request::ClientImagesDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending edits before using Client Images"
+        );
+    }
+    if pending.localization_attempted {
+        ensure!(
+            matches!(
+                request,
+                Request::Audit
+                    | Request::Fields { .. }
+                    | Request::Get { .. }
+                    | Request::Read
+                    | Request::ExportLocalization
+                    | Request::LocalizationInspect
+                    | Request::LocalizationImportDiscard
+                    | Request::Help
+                    | Request::Quit
+                    | Request::StoreOpen { .. }
+            ),
+            "Localization import was attempted; inspect fresh export and private backups before localization-import-discard. Discard does not undo an upload"
+        );
+    }
     if pending.icon_attempted {
         ensure!(
             matches!(
@@ -399,6 +582,68 @@ async fn handle(
         );
     }
     match request {
+        Request::BuildReview => build_review::inspect(driver, config.app_id).await,
+        Request::BuildReviewPlan { definition } => {
+            build_review::plan(driver, config.app_id, &definition).await
+        }
+        Request::BuildReviewSubmit { definition } => {
+            build_review::submit(driver, config.app_id, &definition).await
+        }
+        Request::BuildReviewDiscard => build_review::discard(driver, config.app_id).await,
+        Request::PendingDiff => pending_diff::read(driver, config.app_id).await,
+        Request::Trailers => trailers::inspect(driver, config.app_id).await,
+        Request::TrailerDelete {
+            trailer_id,
+            expected_name,
+        } => trailers::delete(driver, config.app_id, &trailer_id, &expected_name).await,
+        Request::TrailerPlan { definition } => {
+            trailers::plan(driver, config.app_id, &definition).await
+        }
+        Request::TrailerUpload {
+            definition,
+            timeout_seconds,
+        } => trailers::upload(driver, config.app_id, &definition, timeout_seconds).await,
+        Request::TrailerConfigure {
+            trailer_id,
+            settings,
+            thumbnail,
+        } => {
+            trailers::configure(
+                driver,
+                config.app_id,
+                &trailer_id,
+                &settings,
+                thumbnail.as_deref(),
+            )
+            .await
+        }
+        Request::TrailerWait {
+            trailer_id,
+            timeout_seconds,
+        } => trailers::wait(driver, config.app_id, &trailer_id, timeout_seconds).await,
+        Request::TrailersDiscard => trailers::discard(driver, config.app_id).await,
+        Request::ClientImages => client_images::inspect(driver, config.app_id).await,
+        Request::ClientImagesDiscard => {
+            client_images::inspect(driver, config.app_id).await?;
+            pending.client_attempted = false;
+            Ok(
+                json!({"discarded":true,"note":"Only clears the local failure guard. Uploaded icons are not rolled back."}),
+            )
+        }
+        Request::ClientIconUpload { slot, file } => {
+            let result = client_images::upload(
+                driver,
+                config.app_id,
+                &slot,
+                &file,
+                &mut pending.client_attempted,
+            )
+            .await;
+            if result.is_ok() {
+                pending.client_attempted = false;
+            }
+            result
+        }
         Request::AchievementIconUpload {
             api_name,
             file,
@@ -426,18 +671,19 @@ async fn handle(
             }
             result
         }
-        Request::StoreOpen => {
+        Request::StoreOpen { item_id } => {
             ensure!(
                 pending.store.is_none() && pending.fields.is_empty(),
                 "Save or discard store edits before navigation"
             );
             let t = templates::load()?;
-            driver
-                .goto(format!(
-                    "{}/admin/game/editbyappid/{}",
-                    t.page.origin, config.app_id
-                ))
-                .await?;
+            let url = if let Some(item) = item_id {
+                ensure!(item > 0, "Store item ID must be positive");
+                format!("{}{}{}", t.page.origin, t.page.path_prefix, item)
+            } else {
+                format!("{}{}{}", t.page.origin, t.page.entry_path, config.app_id)
+            };
+            driver.goto(url).await?;
             store::identity(driver, config.app_id).await?;
             Ok(json!({"editor":"store","app_id":config.app_id}))
         }
@@ -458,6 +704,7 @@ async fn handle(
             technical::delete_stat(driver, config.app_id, &api_name).await
         }
         Request::StatPlan { definition } => {
+            typography::validate_value(&serde_json::to_value(&definition)?)?;
             ensure!(
                 pending.schema.is_none(),
                 "Save or discard the existing schema plan first"
@@ -472,6 +719,7 @@ async fn handle(
             Ok(preview)
         }
         Request::AchievementPlan { definition } => {
+            typography::validate_value(&serde_json::to_value(&definition)?)?;
             ensure!(
                 pending.schema.is_none(),
                 "Save or discard the existing schema plan first"
@@ -505,7 +753,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["tags","audit","fields basic","tab description","read","pull","export-localization","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(
@@ -523,6 +771,38 @@ async fn handle(
         }
         Request::Audit => browser::audit(driver, config.app_id).await,
         Request::Fields { tab } => browser::fields(driver, config.app_id, &tab).await,
+        Request::LocalizationImportPlan { job } => {
+            ensure!(
+                pending.store.is_none() && pending.fields.is_empty(),
+                "Finish pending edits before localization import"
+            );
+            localization_import::plan(driver, config.app_id, &job).await
+        }
+        Request::ImportLocalization { job } => {
+            ensure!(
+                pending.store.is_none() && pending.fields.is_empty(),
+                "Finish pending edits before localization import"
+            );
+            localization_import::upload(
+                driver,
+                config.app_id,
+                &job,
+                &mut pending.localization_attempted,
+            )
+            .await
+        }
+        Request::LocalizationImportDiscard => {
+            store::identity(driver, config.app_id).await?;
+            pending.localization_attempted = false;
+            Ok(json!({"failure_guard_cleared":true,"rolled_back":false}))
+        }
+        Request::LocalizationInspect => {
+            ensure!(
+                pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+                "Finish pending edits before localization inspection"
+            );
+            browser::localization_inspect(driver, config.app_id).await
+        }
         Request::ExportLocalization => {
             ensure!(
                 pending.store.is_none() && pending.fields.is_empty(),
@@ -665,6 +945,11 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     );
     technical::smoke(driver).await?;
     tags::smoke(driver).await?;
+    client_images::smoke(driver).await?;
+    localization_import::smoke(driver).await?;
+    trailers::smoke(driver).await?;
+    pending_diff::smoke(driver).await?;
+    build_review::smoke(driver).await?;
     let recording = if video {
         recording::probe(driver).await?
     } else {
@@ -672,7 +957,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     };
     println!(
         "{}",
-        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"recording":recording})
+        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"recording":recording})
     );
     Ok(())
 }
@@ -682,6 +967,51 @@ mod tests {
     #[test]
     fn rejects_unknown_json_fields() {
         assert!(parse_request(r#"{"command":"audit","save":true}"#, true).is_err());
+    }
+    #[test]
+    fn diff_is_read_only_and_publication_commands_are_rejected() {
+        assert!(parse_request(r#"{"command":"pending-diff"}"#, true).is_ok());
+        assert!(parse_request(r#"{"command":"pending-diff","publish":true}"#, true).is_err());
+        for command in ["publish", "prepare-publish", "really-publish", "revert"] {
+            assert!(parse_request(&json!({"command":command}).to_string(), true).is_err());
+        }
+    }
+    #[test]
+    fn build_review_requires_all_explicit_request_fields() {
+        let mut request = json!({"command":"build-review-submit","definition":{
+            "notes":"Example instructions.","features":[],"languages":["English"],"attestations":{
+                "tested_on_another_pc":true,"reviewers_can_access_all_content":true,
+                "all_listed_features_implemented":true,"all_promised_languages_present":true}}});
+        assert!(parse_request(&request.to_string(), true).is_ok());
+        request["definition"]["publish"] = json!(true);
+        assert!(parse_request(&request.to_string(), true).is_err());
+        request["definition"]
+            .as_object_mut()
+            .unwrap()
+            .remove("publish");
+        request["definition"]["attestations"]
+            .as_object_mut()
+            .unwrap()
+            .remove("tested_on_another_pc");
+        assert!(parse_request(&request.to_string(), true).is_err());
+    }
+    #[test]
+    fn trailer_requests_require_explicit_settings_and_reject_extra_writes() {
+        let settings = json!({"name":"Example","category":"1","language":"english","visible":true,"highlighted":true,"all_ages":true});
+        let mut request = json!({"command":"trailer-upload","definition":{"file":"/private/trailer.mp4","settings":settings}});
+        assert!(parse_request(&request.to_string(), true).is_ok());
+        request["definition"]["publish"] = json!(true);
+        assert!(parse_request(&request.to_string(), true).is_err());
+        request["definition"]
+            .as_object_mut()
+            .unwrap()
+            .remove("publish");
+        request["definition"]["settings"]
+            .as_object_mut()
+            .unwrap()
+            .remove("all_ages");
+        assert!(parse_request(&request.to_string(), true).is_err());
+        assert!(parse_request(r#"{"command":"trailer-delete","trailer_id":"101"}"#, true).is_err());
     }
     #[test]
     fn preserves_unicode_json_values() {

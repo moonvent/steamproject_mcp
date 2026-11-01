@@ -1,11 +1,24 @@
 # Project memory: Steamproject Update
 
-Updated: 2026-10-28. Read `AGENTS.md` and this file when resuming the project.
+Updated: 2026-11-01. Read `AGENTS.md` and this file when resuming the project.
 Use English exclusively in repository files, source code, comments, documentation,
 commit messages, and GitHub content. Account-specific translations belong in
 private storage outside the repository.
 
 ## Objective and agreed constraints
+
+The user explicitly prohibits publication by either the assistant or the utility,
+including in response to a future publication request. Only read-only inspection
+of the pre-publication diff may be automated; publication belongs to the user.
+The demonstrated technical diff workflow is now implemented as pending-diff;
+store-page and other diff scopes remain outside its coverage.
+
+The user's instruction to "record an action" means learn and preserve its
+procedure for later execution by the assistant, including a reviewed automation
+adapter where needed. It does not mean merely save a video or inspect the final
+state. See AGENTS.md, "Learning demonstrated actions", for capture and acceptance
+requirements. Manual demonstrations require continuous recording; --video alone
+records only utility operations.
 
 Build a distributable Rust utility for auditing and editing Steamworks store pages
 through a browser. An assistant should inspect tabs, report missing information,
@@ -47,7 +60,7 @@ Implemented:
 - Private backups, screenshots, JSONL journals, and an HTML operation timeline.
 - `export-localization`: native Localization → JSON → All Languages download into
   `apps/<app-id>/localization/<timestamp>/`, with control and JSON validation.
-  Verified by a live download without Save. Localization import is not automated.
+  Verified by a live download without Save. Localization import now has a reviewed adapter for completed translation jobs.
 - Native MP4 via CDP `Page.startScreenRecording`/`stopScreenRecording` and IO stream.
   Unsupported Chrome versions are reported; screenshots remain enabled.
 - `templates/store.toml`: page identity, nine tabs, main text fields, 120 additional
@@ -143,6 +156,15 @@ field patches cannot be mixed before save/discard. Export also requires no pendi
 changes. Save never publishes the store page.
 
 ## Limitations and next improvements
+
+- A manual trailer upload, thumbnail change, category selection and card Save
+  were recorded and inspected. src/trailers.rs now implements reviewed creation,
+  native cloud upload/conversion, thumbnail upload and settings Save/reload.
+  See docs/trailer-workflow.md and README for commands and acceptance limits;
+  the private continuation note references demonstration evidence. Automated
+  live upload acceptance remains outstanding. A demonstrated converted-trailer
+  deletion path is now implemented and fixture-checked; live automated deletion
+  acceptance remains outstanding.
 
 - Complex React wizards, Controller Support, localized game titles, and complex
   upload widgets need dedicated adapters. Do not claim all controls are supported.
@@ -263,3 +285,197 @@ separate. Steam descriptions are unavailable in this adapter, represented as
 null. This is not proof of public visibility. Separate-tab switching, general
 step navigation and tag writes remain future work. An isolated headless fixture
 checks extraction, private-token exclusion, app mismatch and schema rejection.
+
+## Installation client icons (2026-10-30)
+
+`src/client_images.rs` adds reviewed native Client Images inspection and uploads:
+`client-images`, `client-icon-upload` (slot shortcut/app, file), and
+`client-images-discard` (failure guard only; no rollback). Recipes live in
+`templates/store.toml`. Requires no pending store/schema edits. PNG shortcut
+256/512 square, JPEG App Icon 184 square, <=3,000,000 bytes. Native ICO, ICNS and
+Linux ZIP uploads remain unsupported. Shortcut conversion to App Icon is disabled
+so an independently supplied App Icon is preserved. Native Upload saves directly;
+no store Save or publication. Private image/source backups, native acknowledgement,
+all four previews compared after reload and target image download verify writes.
+Recording recognizes this authenticated page. Offline browser fixture checks file
+selection and rejects wrong AppID, destination and file input type; unit checks
+cover recipe drift and unrelated icon preservation. Account-specific acceptance
+and asset paths belong only in the private continuation note.
+
+
+## Placement Tool manual handoff
+
+Placement Tool requires human visual placement decisions. After graphical artwork
+uploads, remind the user to open Placement Tool, review the composition and
+complete its required confirmation steps. Wait for their completion report before
+calling this manual step done; do not select placement automatically. Do not ask
+again for the current artwork when completion is already confirmed in the session
+or private continuation note. New artwork may require another review.
+
+Graphical asset `fields` and `audit` reports include a `manual_actions` reminder
+with `action: placement_tool`, `owner: human`, and `status: not_verified`. This is
+a workflow reminder, not detected missing placement or proof of failed saving.
+Asset counters do not establish placement completion. Keep completion reports
+and account-specific evidence in private storage.
+
+
+## Text punctuation
+
+Use only ASCII hyphen-minus (-) for dashes in newly authored prose, store text,
+translations, code comments, documentation and agent replies. Do not introduce
+Unicode dashes. Preserve raw backups and exported source files unchanged.
+
+## Localization client and punctuation policy
+
+`src/localization.rs` implements `translate-localization`: installed Codex/Claude
+CLIs, optional explicit model, source language, language listing and filtering,
+sequential fresh processes (one target per agent), private app lock, per-language
+logs/results, timeouts and resume. Targets come only from the supplied export.
+Existing translations are preserved unless overwrite is explicit. Structural
+checks protect JSON keys, BBCode, short-description size and hardware numbers.
+`localization-import-check` compares a fresh export with the job's original,
+backs it up, requests a human native import, and verifies another full export
+with --verify. A reviewed native import adapter is now implemented (see below); local
+translation alone does not imply store Save. No publication/review submission support.
+`src/typography.rs` enforces ASCII dash punctuation on new store/schema text and
+translations; raw exports/backups remain unchanged. See README for CLI usage.
+Store navigation can take an explicit store item ID from a private export and
+still verifies the active AppID. The AppID entry route may redirect to the home
+page; manual sign-in/navigation can be necessary.
+
+
+## Native localization import adapter
+
+`src/localization_import.rs` provides localization-import-plan and
+import-localization (JSON job path), plus localization-import-discard for the local
+failure guard. The adapter compares a fresh export against the job source,
+validates the native file/button/form and exact SetFormAction implementation,
+backs up current text, submits a private JSON copy through Upload Localization,
+reloads and compares the complete new export. It rejects incomplete jobs, stale
+source, unrelated file edits and changes to route/handler/controls. No publication.
+Uncertain upload attempts block further writes until inspection and explicit guard
+clearance; discard does not roll back a server draft. localization-inspect reads
+structural controls in the reviewed Localization tab. The isolated browser fixture
+covers file selection and rejection of changed destination, handler and input type.
+Translation validation compares JSON key sets, not their insertion order.
+
+The native localization adapter has now completed an authorized full-language
+import. Reload and a fresh All Languages export matched the expected document,
+including unchanged source text; no publication occurred. Native response query
+messages were empty, so complete persisted re-export verification is the acceptance
+evidence. Account-specific job/export/backup paths remain private. Validation:
+27 tests, strict Clippy, isolated headless import fixture, offline CLI provider
+integration test, package list and formatting/whitespace checks passed.
+
+## Trailer adapter acceptance (2026-11-01)
+
+JSON commands: trailers, trailer-plan, trailer-upload, trailer-configure,
+trailer-wait and trailers-discard. Implementation: src/trailers.rs,
+src/trailers.js and src/trailer_actions.js; native controls, categories,
+languages and 27 reviewed handler sources are in templates/store.toml.
+The offline fixture simulates AJAX and cloud storage while exercising the
+reviewed native creation/drop/conversion/thumbnail/settings Save handlers.
+It rejects changed destinations, field types, card identities, ambiguous fields
+and changed upload handlers. Acknowledgements expose no native credentials.
+
+Private backups precede mutations. The persistent trailer-operation.json guard
+blocks further writes after uncertain failures, including utility restarts.
+Successful writes require complete ordered-list comparison after reload and a
+valid downloaded thumbnail. Existing base/country values remain unchanged.
+Live read extraction passed on existing converted cards. No automated live
+upload, thumbnail write or Save was used for acceptance. Deletion, replacement,
+reordering and publication remain unsupported. The user intends to demonstrate
+trailer deletion next; record and inspect its controls and exact confirmation
+before implementing it. Check the private note for browser/recording ownership.
+
+Validation: 32 unit tests, cargo clippy with warnings denied, headless browser
+fixtures with native video, cargo package list, formatting and diff whitespace
+checks passed. Documentation is now included in the Cargo package allowlist.
+
+## Trailer deletion adapter (2026-11-01)
+
+User demonstrated deleting one converted trailer through its native X and exact
+browser confirmation. Direct CDP captured click and dialog events without handling
+the user's dialog. Fresh read and reload confirmed only that trailer disappeared.
+See private continuation for exact record names/IDs and evidence paths.
+
+trailer-delete now requires trailer_id and expected_name, backs up the full list
+and thumbnail images, uses reviewed ConfirmDeleteTrailer/SetMovieData controls,
+accepts only the exact observed confirmation and verifies after reload that only
+the named record vanished. Deletion submits immediately; no extra Save or
+publication. Base-linked and unconverted targets are rejected. The persistent
+trailer failure guard applies; discard does not undo deletion.
+
+Recipes now pin 28 native handlers. The offline browser fixture checks accepted
+and canceled deletion, rejects unexpected confirmation and changed Delete control,
+and preserves unrelated records. Validation: 33 unit tests, strict Clippy,
+headless browser/native video, package list and formatting/whitespace checks.
+No automated live deletion was used for testing. Earlier notes about deletion
+being unsupported describe the previous checkpoint and are superseded here.
+
+## Read-only technical diff adapter (2026-11-01)
+
+pending-diff opens /apps/publishing/{app} and uses only native View Diffs.
+Reviewed DiffApp and its transport/helpers are pinned in templates/store.toml;
+the transport sends a read-only POST to /apps/diff/{app}, scope technical.
+No prepare, revert or publication handlers are implemented. Publication by the
+assistant or utility is prohibited even if requested in a future message.
+
+src/pending_diff.rs and src/pending_diff.js extract section/revision identities
+and exact added/removed/context runs. Elided unchanged context stays explicit.
+Loading/errors are distinct from the native no-changes marker. Private JSON and
+raw rendered-markup snapshots go under apps/<app-id>/pending-diffs/. Do not copy
+account data from those artifacts into this checkout. Store-page/other publishing
+scopes are not covered. Recording recognizes the authenticated technical page.
+
+The manual recording stopped at navigation into the technical publishing page;
+it did not capture the View Diffs click. The opened result and native control/path
+were inspected, and a fresh read was exercised through the validated native link.
+Private evidence and the full live report are referenced by the continuation note.
+Offline browser acceptance covers native dispatch, whitespace and change direction,
+empty/loading/error distinction, wrong app/control/source/origin, ambiguous links
+and unexpected markup. No remote configuration writes or publication performed.
+
+Final diff validation: 35 unit tests, cargo clippy with warnings denied,
+headless browser fixtures with native video, cargo package list, formatting,
+whitespace and private-identifier scans passed. The final extractor was also
+checked on a fresh authenticated native View Diffs result without remote writes.
+
+## Game build review adapter (2026-11-01)
+
+The user demonstrated landing-page Mark as ready for review, four attestations,
+notes and Update. Video and click events captured the full interval through native
+reload. Fresh read confirms the Game Build review queue. This was the user's
+manual review submission, not publication/release by the assistant or utility.
+Exact app status, demonstration artifacts and native response limitations are in
+the private continuation note. No automatic live submission was used as a test.
+
+New commands: build-review, build-review-plan, build-review-submit and
+build-review-discard. src/build_review.rs/js uses reviewed landing/modal controls
+and six native handler sources in templates/store.toml. Embedded native session
+and AppID literals are represented only by placeholders and checked at runtime;
+real values must never enter the repository. The adapter requires all four
+explicit current-build attestations and exact fresh features/languages arrays.
+It cannot establish those claims by testing the game. Store localization is not
+proof of in-game language support. Publication remains prohibited.
+
+The adapter does not upload/select a binary/build ID/branch. Native submission is
+app-level POST /apps/markbuildforreview/{app}. Private request/state backups precede
+submission. Filtered acknowledgement and queue/submission-date state after reload
+verify submission; saved notes are not exposed for independent readback. Already
+queued apps are rejected. Persistent build-review-operation.json protects against
+uncertain retries. Discard does not undo/cancel a review. No resubmission,
+cancellation, store-page review or publication adapter exists.
+
+The offline browser fixture exercises native modal/checklist/notes/submission
+through simulated transport and queue state. Its transport retains the fixture
+instead of executing the live success callback's page reload. Read-only native
+extraction was checked on the authenticated queued app. Recording recognizes the
+landing page and keeps screenshots/journal support for these operations.
+
+Final build-review validation: 38 unit tests, strict Clippy, complete headless
+fixtures with native video, Cargo package list, formatting/whitespace, ASCII-dash
+and private AppID/session-token scans passed. The live queued-state extractor was
+checked read-only. Automated live submission/reload acceptance is still pending
+an explicitly requested future submission; the user's current request was not
+submitted again by the assistant.

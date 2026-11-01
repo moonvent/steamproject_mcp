@@ -67,6 +67,8 @@ pub fn desired(path: &Path, config: &Store) -> Result<Snapshot> {
             .join(&config.description_file),
     )
     .context("Cannot read description_file")?;
+    crate::typography::validate(&config.short_description)?;
+    crate::typography::validate(&description)?;
     Ok(Snapshot {
         app_id: config.app_id,
         language: config.language.clone(),
@@ -227,6 +229,8 @@ async fn set_text(driver: &WebDriver, element: &WebElement, text: &str) -> Resul
 }
 
 pub async fn fill(driver: &WebDriver, config: &Store, target: &Snapshot) -> Result<()> {
+    crate::typography::validate(&target.short_description)?;
+    crate::typography::validate(&target.description)?;
     identity(driver, target.app_id).await?;
     ensure!(
         config.app_id == target.app_id && config.language == target.language,
