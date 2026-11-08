@@ -686,3 +686,41 @@ assertions, stale promises, repeated/rejected requests and changed controls or
 handlers. Live automatic submission/reload acceptance still requires a separately
 requested review submission; it was not repeated as a code test. Resubmission,
 cancellation, store-page review submission and publication are unsupported.
+
+## Leaderboards
+
+`leaderboards` reads configuration from the separate native Leaderboards page,
+without player scores. `leaderboard-plan` previews a complete definition;
+`leaderboard-create` creates it immediately, with private backups, native
+acknowledgement and full-list verification after reload. There is no extra Save.
+
+```json
+{"command":"leaderboards"}
+{"command":"leaderboard-plan","definition":{"newName":"example_score","display_name":"Example Score","sortmethod":"2","displaytype":"1","onlytrustedwrites":"0","onlyfriendsreads":"0","onlyusersinsameparty":"0","limitglobaltopentries":0,"limitrangearounduser":0}}
+```
+
+Use the same definition with `leaderboard-create` only for requested content.
+All settings are explicit; plan does not submit. An uncertain operation blocks
+writes until current state and private backups are inspected, followed by
+`leaderboards-discard`. Discard does not undo creation. No update, deletion,
+reset, score editing or publication support. See
+[the procedure and acceptance limits](docs/leaderboard-workflow.md).
+
+## Event drafts and translations
+
+Regular Update events have a separate Community editor. Open that editor manually,
+then use `event-attach`, `event-read`, `event-plan` and `event-save`. Saves create or
+update unpublished drafts, preserve other languages and artwork, verify after a
+fresh load and return the public URL from the Publish tab without publishing.
+`event-url` retrieves that URL independently. Visibility settings cover the store,
+library overview/detail and explicitly chosen Spotlight featuring.
+
+`event-export-localization` writes normalized private event JSON.
+`translate-event-localization --event-id EVENT_ID --file FILE --list` lists target
+languages; omit `--list` and select the provider/model to translate. Native event
+CSV in Language per row format is also supported, preserving its original and
+writing a translated CSV for manual import. `event-import-plan` / `event-import`
+apply completed jobs through native text setters and verified draft Save.
+Publication and artwork uploads remain manual. See
+[the event workflow](docs/event-workflow.md) for commands, identity requirements,
+backup/retry rules and acceptance limitations.

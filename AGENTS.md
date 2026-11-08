@@ -404,3 +404,35 @@ selection, inspect export-localization and private import response/backups befor
 localization-import-discard. Discard clears the guard only; it does not undo the
 upload. Never retry an uncertain import blindly. The offline import-check command
 still supports human/manual imports with full before/after export comparison.
+
+## Leaderboards
+
+Use leaderboards for a fresh configuration list, leaderboard-plan for a complete
+explicit definition, then leaderboard-create for specifically requested content.
+Create submits immediately with private backups, native acknowledgement and
+full-list verification after reload; no extra Save. Do not infer score ordering,
+display format or restrictions. No pending store/schema edits may exist. After
+uncertain creation inspect the current list and leaderboard-backups before
+leaderboards-discard, which only clears the local guard and cannot undo creation.
+Never retry blindly. Update, rename, delete, reset, player score operations and
+publication are unsupported. See docs/leaderboard-workflow.md and README.
+
+## Event drafts and event localization
+
+Regular Update Community editors use event-attach/read/plan/save/url and
+event-export-localization. Attach selects one existing
+app editor tab; use event_id if ambiguous. Open the new-event/type chooser manually.
+Only unpublished drafts are writable. Save uses reviewed native text setters and
+the native Save control, private backups, a persistent uncertainty guard and reload
+verification. It returns event_url read from Publish's readonly public URL field.
+Return that link in chat, explaining that public access follows manual publication.
+Never invoke the publication button. Read location visibility separately from actual
+public access or guaranteed impressions. Artwork uploads remain manual.
+
+translate-event-localization supports normalized event JSON or native CSV Language
+per row; list languages first, preserve raw exports and supply the correct event ID
+because native CSV lacks identity. event-import-plan/import apply completed jobs
+through native text setters, not the native file-import dialog. Inspect current
+state/backups before event-discard after uncertain operations; discard cannot undo
+creation or Save. Exact capture gaps and live-write acceptance limits are documented
+in docs/event-workflow.md. Private event content and evidence belong outside Git.

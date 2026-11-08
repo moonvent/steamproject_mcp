@@ -1,6 +1,6 @@
 # Project memory: Steamproject Update
 
-Updated: 2026-11-01. Read `AGENTS.md` and this file when resuming the project.
+Updated: 2026-11-08. Read `AGENTS.md` and this file when resuming the project.
 Use English exclusively in repository files, source code, comments, documentation,
 commit messages, and GitHub content. Account-specific translations belong in
 private storage outside the repository.
@@ -479,3 +479,56 @@ and private AppID/session-token scans passed. The live queued-state extractor wa
 checked read-only. Automated live submission/reload acceptance is still pending
 an explicitly requested future submission; the user's current request was not
 submitted again by the assistant.
+
+## Leaderboard creation adapter (2026-11-03)
+
+A continuous private video and click log captured the full manual route from the
+store editor through app landing, Edit Steamworks Settings, Leaderboards, form
+entry and Create. Native acknowledgement and a fresh page load confirmed the
+manually created record. Exact app data and evidence paths stay in the private note.
+
+src/leaderboards.rs/js implements leaderboards, leaderboard-plan,
+leaderboard-create and leaderboards-discard. Reviewed form controls, option sets
+and SubmitCreateLeaderboard source are in templates/store.toml. Creation submits
+immediately through the native form; there is no separate Save. Complete explicit
+settings, private before/request/filled/response/after backups, acknowledgement,
+reload comparison and a persistent uncertainty guard protect creation. Existing
+records must be unchanged. Discard clears only the local guard, never a record.
+No score edits, update, rename, delete, reset or publication adapter is provided.
+See docs/leaderboard-workflow.md for fields and acceptance limits. Manual creation
+and live extraction are verified; automated live writes require authorized content.
+
+Validation: 40 unit tests, strict Clippy, full headless browser fixtures/native
+video, Cargo package list, formatting, whitespace and changed-file privacy scans
+passed. The final native read also passed on the authenticated page.
+
+## Event draft and localization adapters (2026-11-08)
+
+src/events.rs/js adds event-attach, event-read, event-plan/save, event-url,
+event-export-localization, event-import-plan/import and event-discard. Reviewed
+Community Regular Update editor methods and controls are in templates/store.toml.
+Native text setters, explicit visibility locations, native draft Save, private
+backups/uncertainty guard and fresh-load verification are implemented. Successful
+Save returns the public URL from the Publish tab; publication remains prohibited.
+New-event type selection, artwork uploads, Workshop, scheduling and build-link
+changes remain manual. Published events cannot be written by this adapter.
+
+src/event_localization.rs adds translate-event-localization for native Language per
+row CSV and normalized event JSON, reusing sequential provider CLI jobs. Event
+80/120/180 UTF-16 limits and BBCode validation apply. Normalized event export comes
+from a fresh native model; job application checks source freshness and preserves
+unrequested languages, settings and artwork. CSV export/import UI and XML are not
+automated. See docs/event-workflow.md for commands and acceptance limitations.
+
+Live read extraction, saved artwork references, visibility and public URL were
+verified read-only. Native CSV was downloaded and inspected. The user manually
+saved the event and uploaded artwork. The initial recording missed the separate
+Community tab; do not claim that the complete upload/Save sequence was captured.
+Automatic live creation/Save/reload/import acceptance remains outstanding; no
+remote writes were performed just to test the new adapter. Private notes hold
+actual IDs, URLs, source text and evidence paths.
+
+Event validation passed: 44 tests, strict Clippy, full headless/browser/native
+video fixtures, fake-provider CLI integration including CSV/resume, Cargo package
+list, formatting/whitespace and privacy/dash scans. Fresh native event read and
+public URL retrieval also passed after a read-only reload.

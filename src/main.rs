@@ -2,6 +2,9 @@ mod achievement_icons;
 mod browser;
 mod build_review;
 mod client_images;
+mod event_localization;
+mod events;
+mod leaderboards;
 mod localization;
 mod localization_import;
 mod paths;
@@ -47,6 +50,7 @@ enum Command {
         file: PathBuf,
     },
     TranslateLocalization(localization::Translate),
+    TranslateEventLocalization(event_localization::EventTranslate),
     LocalizationImportCheck(localization::ImportCheck),
     Check,
     Open {
@@ -68,6 +72,25 @@ enum Command {
 #[serde(tag = "command", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
     Audit,
+    EventAttach {
+        event_id: Option<String>,
+    },
+    EventRead,
+    EventUrl,
+    EventExportLocalization,
+    EventPlan {
+        definition: events::Definition,
+    },
+    EventSave {
+        definition: events::Definition,
+    },
+    EventImportPlan {
+        job: PathBuf,
+    },
+    EventImport {
+        job: PathBuf,
+    },
+    EventDiscard,
     BuildReview,
     BuildReviewPlan {
         definition: build_review::Definition,
@@ -76,6 +99,14 @@ enum Request {
         definition: build_review::Definition,
     },
     BuildReviewDiscard,
+    Leaderboards,
+    LeaderboardPlan {
+        definition: leaderboards::Definition,
+    },
+    LeaderboardCreate {
+        definition: leaderboards::Definition,
+    },
+    LeaderboardsDiscard,
     PendingDiff,
     Trailers,
     TrailerDelete {
@@ -273,6 +304,10 @@ async fn run() -> Result<()> {
             let app = config.context("Missing config")?.app_id;
             println!("{}", localization::import_check(app, options)?);
         }
+        Command::TranslateEventLocalization(options) => {
+            let app = config.context("Missing config")?.app_id;
+            println!("{}", event_localization::translate(app, options).await?);
+        }
         Command::TranslateLocalization(options) => {
             let app = config.context("Missing config")?.app_id;
             println!("{}", localization::translate(app, options).await?);
@@ -358,8 +393,14 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             .and_then(Value::as_str)
             .context("Request needs command")?;
         let allowed: &[&str] = match command {
+            "event-attach" => &["command", "event_id"],
+            "event-plan" | "event-save" => &["command", "definition"],
+            "event-import-plan" | "event-import" => &["command", "job"],
             "trailer-plan" => &["command", "definition"],
-            "build-review-plan" | "build-review-submit" => &["command", "definition"],
+            "leaderboard-plan"
+            | "leaderboard-create"
+            | "build-review-plan"
+            | "build-review-submit" => &["command", "definition"],
             "trailer-delete" => &["command", "trailer_id", "expected_name"],
             "trailer-upload" => &["command", "definition", "timeout_seconds"],
             "trailer-configure" => &["command", "trailer_id", "settings", "thumbnail"],
@@ -384,6 +425,11 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         return Ok(serde_json::from_value(value)?);
     }
     match line {
+        "event-attach" => Ok(Request::EventAttach { event_id: None }),
+        "event-read" => Ok(Request::EventRead),
+        "event-url" => Ok(Request::EventUrl),
+        "event-export-localization" => Ok(Request::EventExportLocalization),
+        "event-discard" => Ok(Request::EventDiscard),
         "trailers" => Ok(Request::Trailers),
         "trailers-discard" => Ok(Request::TrailersDiscard),
         "store-open" => Ok(Request::StoreOpen { item_id: None }),
@@ -394,6 +440,8 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         "audit" => Ok(Request::Audit),
         "build-review" => Ok(Request::BuildReview),
         "build-review-discard" => Ok(Request::BuildReviewDiscard),
+        "leaderboards" => Ok(Request::Leaderboards),
+        "leaderboards-discard" => Ok(Request::LeaderboardsDiscard),
         "pending-diff" => Ok(Request::PendingDiff),
         "tags" => Ok(Request::Tags),
         "client-images" => Ok(Request::ClientImages),
@@ -449,6 +497,62 @@ async fn handle(
     request: Request,
     pending: &mut Pending,
 ) -> Result<Value> {
+    if events::guard(config.app_id)?.exists() {
+        ensure!(
+            matches!(
+                request,
+                Request::EventAttach { .. }
+                    | Request::EventRead
+                    | Request::EventUrl
+                    | Request::EventExportLocalization
+                    | Request::EventDiscard
+                    | Request::Help
+                    | Request::Quit
+            ),
+            "Uncertain event Save: inspect current draft and backups before event-discard; never retry creation blindly"
+        );
+    }
+    if matches!(
+        request,
+        Request::EventAttach { .. }
+            | Request::EventRead
+            | Request::EventUrl
+            | Request::EventExportLocalization
+            | Request::EventPlan { .. }
+            | Request::EventSave { .. }
+            | Request::EventImportPlan { .. }
+            | Request::EventImport { .. }
+            | Request::EventDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending store/schema edits before event commands"
+        );
+    }
+    if leaderboards::guard(config.app_id)?.exists() {
+        ensure!(
+            matches!(
+                request,
+                Request::Leaderboards
+                    | Request::LeaderboardsDiscard
+                    | Request::Help
+                    | Request::Quit
+            ),
+            "Uncertain leaderboard creation: inspect leaderboards and private backups before leaderboards-discard; discard does not undo creation"
+        );
+    }
+    if matches!(
+        request,
+        Request::Leaderboards
+            | Request::LeaderboardPlan { .. }
+            | Request::LeaderboardCreate { .. }
+            | Request::LeaderboardsDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard local store/schema edits before leaderboard commands"
+        );
+    }
     if build_review::guard(config.app_id)?.exists() {
         ensure!(
             matches!(
@@ -582,6 +686,19 @@ async fn handle(
         );
     }
     match request {
+        Request::EventAttach { event_id } => {
+            events::attach(driver, config.app_id, event_id.as_deref()).await
+        }
+        Request::EventRead => events::read(driver, config.app_id).await,
+        Request::EventUrl => events::url(driver, config.app_id).await,
+        Request::EventExportLocalization => events::export(driver, config.app_id).await,
+        Request::EventPlan { definition } => events::plan(driver, config.app_id, &definition).await,
+        Request::EventSave { definition } => events::save(driver, config.app_id, &definition).await,
+        Request::EventImportPlan { job } => {
+            events::import(driver, config.app_id, &job, false).await
+        }
+        Request::EventImport { job } => events::import(driver, config.app_id, &job, true).await,
+        Request::EventDiscard => events::discard(driver, config.app_id).await,
         Request::BuildReview => build_review::inspect(driver, config.app_id).await,
         Request::BuildReviewPlan { definition } => {
             build_review::plan(driver, config.app_id, &definition).await
@@ -590,6 +707,14 @@ async fn handle(
             build_review::submit(driver, config.app_id, &definition).await
         }
         Request::BuildReviewDiscard => build_review::discard(driver, config.app_id).await,
+        Request::Leaderboards => leaderboards::inspect(driver, config.app_id).await,
+        Request::LeaderboardPlan { definition } => {
+            leaderboards::plan(driver, config.app_id, &definition).await
+        }
+        Request::LeaderboardCreate { definition } => {
+            leaderboards::create(driver, config.app_id, &definition).await
+        }
+        Request::LeaderboardsDiscard => leaderboards::discard(driver, config.app_id).await,
         Request::PendingDiff => pending_diff::read(driver, config.app_id).await,
         Request::Trailers => trailers::inspect(driver, config.app_id).await,
         Request::TrailerDelete {
@@ -753,7 +878,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(
@@ -950,6 +1075,8 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     trailers::smoke(driver).await?;
     pending_diff::smoke(driver).await?;
     build_review::smoke(driver).await?;
+    leaderboards::smoke(driver).await?;
+    events::smoke(driver).await?;
     let recording = if video {
         recording::probe(driver).await?
     } else {
@@ -957,7 +1084,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     };
     println!(
         "{}",
-        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"recording":recording})
+        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"events_fixture":true,"recording":recording})
     );
     Ok(())
 }
@@ -972,7 +1099,13 @@ mod tests {
     fn diff_is_read_only_and_publication_commands_are_rejected() {
         assert!(parse_request(r#"{"command":"pending-diff"}"#, true).is_ok());
         assert!(parse_request(r#"{"command":"pending-diff","publish":true}"#, true).is_err());
-        for command in ["publish", "prepare-publish", "really-publish", "revert"] {
+        for command in [
+            "publish",
+            "event-publish",
+            "prepare-publish",
+            "really-publish",
+            "revert",
+        ] {
             assert!(parse_request(&json!({"command":command}).to_string(), true).is_err());
         }
     }

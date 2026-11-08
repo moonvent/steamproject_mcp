@@ -23,6 +23,23 @@ pub struct Templates {
     pub trailers: Option<Trailers>,
     pub pending_diff: Option<PendingDiff>,
     pub build_review: Option<BuildReview>,
+    pub leaderboards: Option<Leaderboards>,
+    pub events: Option<Events>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Events {
+    pub origin: String,
+    pub path: String,
+    pub event_type: u32,
+    pub language_selector: String,
+    pub tabs: String,
+    pub save: String,
+    pub public_url: String,
+    pub public_url_label: String,
+    pub languages: BTreeMap<String, String>,
+    pub hide_tags: BTreeMap<String, String>,
+    pub sources: BTreeMap<String, String>,
 }
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -220,6 +237,79 @@ pub struct Localization {
 
 pub fn parse(text: &str) -> Result<Templates> {
     let t: Templates = toml::from_str(text).context("Invalid page templates")?;
+    if let Some(p) = &t.events {
+        ensure!(
+            p.origin == "https://steamcommunity.com"
+                && p.path == "/games/{app}/partnerevents/edit/"
+                && p.event_type == 13
+                && p.language_selector == "select"
+                && p.tabs == "div.AYShSUpazpQ-[role=button]"
+                && p.save == "button.r-oWN5-ZWBY-"
+                && p.public_url == "input[readonly]"
+                && p.public_url_label == "Event URL when publicly visible:"
+                && p.languages == ["english","german","french","italian","korean","spanish","schinese","tchinese","russian","thai","japanese","portuguese","polish","danish","dutch","finnish","norwegian","swedish","hungarian","czech","romanian","turkish","brazilian","bulgarian","greek","arabic","ukrainian","latam","vietnamese","","indonesian","malay"].into_iter().enumerate().filter(|(_,code)|!code.is_empty()).map(|(id,code)|(id.to_string(),code.to_owned())).collect()
+                && p.hide_tags
+                    == BTreeMap::from([
+                        ("store".into(), "hide_store".into()),
+                        ("library_overview".into(), "hide_library_overview".into()),
+                        ("library_detail".into(), "hide_library_detail".into())
+                    ])
+                && p.sources.contains_key("store.SaveModel")
+                && p.sources.contains_key("store.InternalSaveAction")
+                && p.sources.keys().collect::<std::collections::BTreeSet<_>>() == toml::from_str::<toml::Value>(include_str!("../templates/store.toml"))?["events"]["sources"].as_table().context("Embedded event sources missing")?.keys().collect::<std::collections::BTreeSet<_>>(),
+            "Untrusted event editor recipe"
+        );
+    }
+    if let Some(p) = &t.leaderboards {
+        ensure!(
+            p.path == "/apps/leaderboards/{app}"
+                && p.card == ".leaderboard_info"
+                && p.empty_text == "A leaderboard has not been created for this game"
+                && p.action == "/apps/editleaderboard/{app}"
+                && p.root == "#appFrame .appLeaderboardsDisplay"
+                && p.identity == "#appFrame .appName"
+                && p.create_form == "#create_leaderboard_form"
+                && p.rows == "form[id^='leaderboard_'][id$='_edit_form']"
+                && p.submit == "a[href='javascript:SubmitCreateLeaderboard( );']"
+                && p.submit_href == "javascript:SubmitCreateLeaderboard( );"
+                && p.source
+                    .trim_start()
+                    .starts_with("function SubmitCreateLeaderboard()")
+                && p.fields.len() == 9,
+            "Untrusted leaderboard recipe"
+        );
+        for name in [
+            "newName",
+            "display_name",
+            "limitglobaltopentries",
+            "limitrangearounduser",
+        ] {
+            ensure!(
+                p.fields
+                    .get(name)
+                    .is_some_and(|f| f.kind == "text" && f.options.is_none()),
+                "Changed leaderboard text field {name}"
+            );
+        }
+        for (name, options) in [
+            ("sortmethod", vec!["1:Ascending", "2:Descending"]),
+            (
+                "displaytype",
+                vec!["1:Numeric", "2:Seconds", "3:Milliseconds"],
+            ),
+            ("onlytrustedwrites", vec!["0:-", "1:Trusted"]),
+            ("onlyfriendsreads", vec!["0:-", "1:Friends"]),
+            ("onlyusersinsameparty", vec!["0:-", "1:MMS"]),
+        ] {
+            ensure!(
+                p.fields.get(name).is_some_and(|f| f.kind == "select-one"
+                    && f.options
+                        .as_ref()
+                        .is_some_and(|v| v.iter().map(String::as_str).eq(options.iter().copied()))),
+                "Changed leaderboard select field {name}"
+            );
+        }
+    }
     if let Some(p) = &t.build_review {
         ensure!(
             p.path == "/apps/landing/{app}"
@@ -754,4 +844,27 @@ mod localization_import_recipe_tests {
         );
         assert!(super::parse(&source.replace("+ action +", "+ 'publish' +")).is_err());
     }
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Leaderboards {
+    pub card: String,
+    pub empty_text: String,
+    pub path: String,
+    pub action: String,
+    pub root: String,
+    pub identity: String,
+    pub create_form: String,
+    pub rows: String,
+    pub submit: String,
+    pub submit_href: String,
+    pub source: String,
+    pub fields: BTreeMap<String, LeaderboardField>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeaderboardField {
+    pub kind: String,
+    pub options: Option<Vec<String>>,
 }

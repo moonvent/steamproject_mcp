@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline CLI integration checks. Run cargo build first; no model calls or Steam."""
+import csv
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,10 @@ import sys
 prompt = sys.stdin.read()
 code = prompt.split('(Steam code: ')[1].split(')')[0]
 fields = json.loads(prompt.split('Source fields:\n', 1)[1])
-fields['app[content][short_description]'] = 'Example ' + code
+if 'event_title' in fields:
+    fields['event_title'] = 'Event ' + code
+else:
+    fields['app[content][short_description]'] = 'Example ' + code
 with open('invocations.txt', 'a') as log:
     log.write(code + '\n')
 response = {'fields': fields}
@@ -85,6 +89,29 @@ def main():
             translated['languages']['english']['app[content][about]'] = 'Unrelated edit'
             (job / 'translated.json').write_text(json.dumps(translated))
             run(check, success=False)
+        event_csv = base / 'event.csv'
+        with event_csv.open('w', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerows([['language', 'body', 'subtitle', 'summary', 'title'],
+                              ['english', '[p]Example, "quoted"\nbody[/p]', '', 'Summary', 'Event'],
+                              ['french', '', '', '', ''], ['german', '', '', '', ''], ['', '', '', '', '']])
+        original_csv = event_csv.read_bytes()
+        event_args = ['translate-event-localization', '--event-id', '789', '--file', str(event_csv)]
+        languages = run(event_args + ['--list'])['languages']
+        assert {v['code'] for v in languages} == {'english', 'french', 'german'}
+        result = run(event_args)
+        event_job = Path(result['job'])
+        translated_event = json.loads((event_job / 'translated.json').read_text())
+        assert translated_event['event_id'] == '789'
+        assert translated_event['languages']['french']['event_title'] == 'Event french'
+        with (event_job / 'translated.csv').open(newline='') as f:
+            rows = list(csv.reader(f))
+        assert rows[1][1] == '[p]Example, "quoted"\nbody[/p]'
+        assert rows[2][4] == 'Event french' and rows[-1] == ['', '', '', '', '']
+        assert (event_job / 'invocations.txt').read_text().splitlines() == ['french', 'german']
+        run(event_args + ['--resume', str(event_job)])
+        assert len((event_job / 'invocations.txt').read_text().splitlines()) == 2
+        assert event_csv.read_bytes() == original_csv
         print('Passed: both providers, sequential languages, resume, unchanged source, '
               'stale-source and unrelated-edit rejection, import verification.')
 

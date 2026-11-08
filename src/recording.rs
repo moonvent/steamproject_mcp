@@ -119,6 +119,14 @@ async fn authenticated_editor(driver: &WebDriver, app: u32) -> bool {
     let Ok(url) = driver.current_url().await else {
         return false;
     };
+    if url.scheme() == "https"
+        && url.host_str() == Some("steamcommunity.com")
+        && url
+            .path()
+            .starts_with(&format!("/games/{app}/partnerevents/edit/"))
+    {
+        return crate::events::identity(driver, app).await.is_ok();
+    }
     if url.scheme() != "https" || url.host_str() != Some("partner.steamgames.com") {
         return false;
     }
@@ -132,6 +140,9 @@ async fn authenticated_editor(driver: &WebDriver, app: u32) -> bool {
     }
     if url.path().starts_with("/apps/publishing/") {
         return crate::pending_diff::identity(driver, app).await.is_ok();
+    }
+    if url.path().starts_with("/apps/leaderboards/") {
+        return crate::leaderboards::identity(driver, app).await.is_ok();
     }
     if url.path().starts_with("/apps/landing/") {
         return crate::build_review::identity(driver, app).await.is_ok();
