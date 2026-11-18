@@ -442,7 +442,12 @@ Run either installed CLI with an explicit model chosen by the user:
 ./run.sh translate-localization --app APP_ID --file /private/export.json --provider claude --model MODEL_ID
 ```
 
-If `--model` is omitted, the provider CLI selects its default. Existing CLI sign-in
+Codex translations default explicitly to `gpt-6.1-terra` with reasoning effort
+`medium`, independent of global CLI model/effort settings. Use
+`--reasoning-effort low` for the faster option; this translation interface accepts
+`low` or `medium`. `--model` overrides the model. Claude retains its CLI model
+default and does not accept `--reasoning-effort`. Model and effort are recorded
+in each private job and must match when resuming. Existing CLI sign-in
 is required; no provider credentials are stored by this utility. Each fresh agent
 process receives source text and exactly one target language. Processes run
 sequentially; a private app lock prevents simultaneous jobs. The client never
@@ -708,8 +713,12 @@ reset, score editing or publication support. See
 
 ## Event drafts and translations
 
-Regular Update events have a separate Community editor. Open that editor manually,
-then use `event-attach`, `event-read`, `event-plan` and `event-save`. Saves create or
+Regular Update events have a separate Community editor. Use `event-open` to open
+the reviewed new-event chooser, supply `event_id` to open a saved editor, or use
+`event-attach` to select an existing tab, then
+`event-read`, `event-plan` and `event-save`. `event-fill` takes the same definition
+and leaves the fields ready for manual continuation without Save or reload;
+keep the tab open and save manually before another automated patch. Saves create or
 update unpublished drafts, preserve other languages and artwork, verify after a
 fresh load and return the public URL from the Publish tab without publishing.
 `event-url` retrieves that URL independently. Visibility settings cover the store,
@@ -724,3 +733,45 @@ apply completed jobs through native text setters and verified draft Save.
 Publication and artwork uploads remain manual. See
 [the event workflow](docs/event-workflow.md) for commands, identity requirements,
 backup/retry rules and acceptance limitations.
+
+
+## Base store and library artwork replacement
+
+`graphical-assets` reads the English base store and library draft image URLs,
+localized preview links and screenshot configuration. It selects the existing
+base asset set, never a temporary override. This adapter currently requires all
+nine existing base images; it replaces artwork rather than creating missing slots.
+
+```json
+{"command":"graphical-assets"}
+{"command":"graphical-asset-plan","assets":[{"slot":"header_capsule","file":"/private/header.png","rules_confirmed":false}]}
+{"command":"graphical-asset-upload","assets":[{"slot":"header_capsule","file":"/private/header.png","rules_confirmed":true}]}
+```
+
+Use slots `header_capsule` (920x430), `small_capsule` (462x174), `main_capsule`
+(1232x706), `vertical_capsule` (748x896), `page_background` (1438x810),
+`library_header` (920x430), `library_capsule` (600x900), `library_hero` (3840x1240)
+and `library_logo` (1280x720, transparency required). Sources must be PNG, at most
+30 MB, with distinct filenames. Supply only the specific requested slots.
+
+Plan validates local files and returns the exact native graphical rules. Inspect
+the images against those rules before setting `rules_confirmed` to true. Upload
+uses the reviewed native preview, explicit category/English selection, Graphical
+Asset Rules checkboxes and Confirm and Upload. A private before-image backup and
+source copies precede submission. Native HTTP acknowledgement, success redirect,
+reload, full asset/screenshot comparison and downloaded-image comparison verify
+the result. AppID, editor identity and the native Save destination are validated
+on every browser step, including immediately before submission and confirmation.
+Steam reencodes capsule, hero and background artwork to JPEG, which removes
+source alpha. The result reports RGB pixel error rather than claiming byte
+equality. Library Logo PNG transparency is checked separately.
+
+Upload immediately saves the image draft. No extra store Save or publication is
+performed. No pending store/schema edits may exist. After an uncertain operation,
+inspect `graphical-assets` and private `graphical-asset-backups/`. If native
+acknowledgement succeeded, `graphical-assets-verify` resumes read-only comparison
+from the backed-up source copies without another upload. Otherwise review state
+before `graphical-assets-discard`. Discard only clears the persistent failure
+guard and cannot undo uploads. Never retry an uncertain upload blindly. Screenshots, video,
+localized artwork writes, overrides, deletion and publication are not implemented
+by these commands. New artwork still requires human Placement Tool review.

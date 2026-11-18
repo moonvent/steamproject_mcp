@@ -4,6 +4,7 @@ mod build_review;
 mod client_images;
 mod event_localization;
 mod events;
+mod graphical_assets;
 mod leaderboards;
 mod localization;
 mod localization_import;
@@ -72,6 +73,9 @@ enum Command {
 #[serde(tag = "command", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
     Audit,
+    EventOpen {
+        event_id: Option<String>,
+    },
     EventAttach {
         event_id: Option<String>,
     },
@@ -79,6 +83,9 @@ enum Request {
     EventUrl,
     EventExportLocalization,
     EventPlan {
+        definition: events::Definition,
+    },
+    EventFill {
         definition: events::Definition,
     },
     EventSave {
@@ -133,6 +140,15 @@ enum Request {
     },
     TrailersDiscard,
     Tags,
+    GraphicalAssets,
+    GraphicalAssetPlan {
+        assets: Vec<graphical_assets::Asset>,
+    },
+    GraphicalAssetUpload {
+        assets: Vec<graphical_assets::Asset>,
+    },
+    GraphicalAssetsDiscard,
+    GraphicalAssetsVerify,
     ClientImages,
     ClientIconUpload {
         slot: String,
@@ -393,8 +409,9 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             .and_then(Value::as_str)
             .context("Request needs command")?;
         let allowed: &[&str] = match command {
-            "event-attach" => &["command", "event_id"],
-            "event-plan" | "event-save" => &["command", "definition"],
+            "graphical-asset-plan" | "graphical-asset-upload" => &["command", "assets"],
+            "event-attach" | "event-open" => &["command", "event_id"],
+            "event-plan" | "event-fill" | "event-save" => &["command", "definition"],
             "event-import-plan" | "event-import" => &["command", "job"],
             "trailer-plan" => &["command", "definition"],
             "leaderboard-plan"
@@ -425,6 +442,7 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         return Ok(serde_json::from_value(value)?);
     }
     match line {
+        "event-open" => Ok(Request::EventOpen { event_id: None }),
         "event-attach" => Ok(Request::EventAttach { event_id: None }),
         "event-read" => Ok(Request::EventRead),
         "event-url" => Ok(Request::EventUrl),
@@ -444,6 +462,9 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         "leaderboards-discard" => Ok(Request::LeaderboardsDiscard),
         "pending-diff" => Ok(Request::PendingDiff),
         "tags" => Ok(Request::Tags),
+        "graphical-assets" => Ok(Request::GraphicalAssets),
+        "graphical-assets-verify" => Ok(Request::GraphicalAssetsVerify),
+        "graphical-assets-discard" => Ok(Request::GraphicalAssetsDiscard),
         "client-images" => Ok(Request::ClientImages),
         "client-images-discard" => Ok(Request::ClientImagesDiscard),
         "read" => Ok(Request::Read),
@@ -497,11 +518,38 @@ async fn handle(
     request: Request,
     pending: &mut Pending,
 ) -> Result<Value> {
+    if graphical_assets::guard(config.app_id)?.exists() {
+        ensure!(
+            matches!(
+                request,
+                Request::GraphicalAssets
+                    | Request::GraphicalAssetsVerify
+                    | Request::GraphicalAssetsDiscard
+                    | Request::Help
+                    | Request::Quit
+            ),
+            "Uncertain graphical asset upload: inspect current artwork and private backups before graphical-assets-discard"
+        );
+    }
+    if matches!(
+        request,
+        Request::GraphicalAssets
+            | Request::GraphicalAssetsVerify
+            | Request::GraphicalAssetPlan { .. }
+            | Request::GraphicalAssetUpload { .. }
+            | Request::GraphicalAssetsDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending store/schema edits before graphical asset commands"
+        );
+    }
     if events::guard(config.app_id)?.exists() {
         ensure!(
             matches!(
                 request,
                 Request::EventAttach { .. }
+                    | Request::EventOpen { event_id: Some(_) }
                     | Request::EventRead
                     | Request::EventUrl
                     | Request::EventExportLocalization
@@ -515,10 +563,12 @@ async fn handle(
     if matches!(
         request,
         Request::EventAttach { .. }
+            | Request::EventOpen { .. }
             | Request::EventRead
             | Request::EventUrl
             | Request::EventExportLocalization
             | Request::EventPlan { .. }
+            | Request::EventFill { .. }
             | Request::EventSave { .. }
             | Request::EventImportPlan { .. }
             | Request::EventImport { .. }
@@ -686,6 +736,14 @@ async fn handle(
         );
     }
     match request {
+        Request::EventOpen { event_id } => {
+            ensure!(
+                !events::guard(config.app_id)?.exists()
+                    || event_id.as_deref().is_some_and(|id| !id.is_empty()),
+                "Inspect the saved event before opening a new editor after an uncertain Save"
+            );
+            events::open(driver, config.app_id, event_id.as_deref()).await
+        }
         Request::EventAttach { event_id } => {
             events::attach(driver, config.app_id, event_id.as_deref()).await
         }
@@ -693,6 +751,7 @@ async fn handle(
         Request::EventUrl => events::url(driver, config.app_id).await,
         Request::EventExportLocalization => events::export(driver, config.app_id).await,
         Request::EventPlan { definition } => events::plan(driver, config.app_id, &definition).await,
+        Request::EventFill { definition } => events::fill(driver, config.app_id, &definition).await,
         Request::EventSave { definition } => events::save(driver, config.app_id, &definition).await,
         Request::EventImportPlan { job } => {
             events::import(driver, config.app_id, &job, false).await
@@ -747,6 +806,15 @@ async fn handle(
             timeout_seconds,
         } => trailers::wait(driver, config.app_id, &trailer_id, timeout_seconds).await,
         Request::TrailersDiscard => trailers::discard(driver, config.app_id).await,
+        Request::GraphicalAssets => graphical_assets::inspect(driver, config.app_id).await,
+        Request::GraphicalAssetPlan { assets } => {
+            graphical_assets::plan(driver, config.app_id, &assets).await
+        }
+        Request::GraphicalAssetUpload { assets } => {
+            graphical_assets::upload(driver, config.app_id, &assets).await
+        }
+        Request::GraphicalAssetsVerify => graphical_assets::verify(driver, config.app_id).await,
+        Request::GraphicalAssetsDiscard => graphical_assets::discard(driver, config.app_id).await,
         Request::ClientImages => client_images::inspect(driver, config.app_id).await,
         Request::ClientImagesDiscard => {
             client_images::inspect(driver, config.app_id).await?;
@@ -878,7 +946,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(
@@ -1071,6 +1139,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     technical::smoke(driver).await?;
     tags::smoke(driver).await?;
     client_images::smoke(driver).await?;
+    graphical_assets::smoke(driver).await?;
     localization_import::smoke(driver).await?;
     trailers::smoke(driver).await?;
     pending_diff::smoke(driver).await?;
@@ -1084,7 +1153,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     };
     println!(
         "{}",
-        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"events_fixture":true,"recording":recording})
+        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"graphical_assets_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"events_fixture":true,"recording":recording})
     );
     Ok(())
 }
@@ -1145,6 +1214,19 @@ mod tests {
             .remove("all_ages");
         assert!(parse_request(&request.to_string(), true).is_err());
         assert!(parse_request(r#"{"command":"trailer-delete","trailer_id":"101"}"#, true).is_err());
+    }
+    #[test]
+    fn graphical_asset_requests_require_explicit_assets_and_rules() {
+        let mut request = json!({"command":"graphical-asset-upload","assets":[{"slot":"header_capsule","file":"/private/header.png","rules_confirmed":true}]});
+        assert!(parse_request(&request.to_string(), true).is_ok());
+        request["assets"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("rules_confirmed");
+        assert!(parse_request(&request.to_string(), true).is_err());
+        request["assets"][0]["rules_confirmed"] = json!(true);
+        request["publish"] = json!(true);
+        assert!(parse_request(&request.to_string(), true).is_err());
     }
     #[test]
     fn preserves_unicode_json_values() {

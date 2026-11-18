@@ -20,6 +20,7 @@ pub struct Templates {
     pub achievement_icons: Option<AchievementIcons>,
     pub tag_wizard: Option<TagWizard>,
     pub client_images: Option<ClientImages>,
+    pub graphical_assets: Option<GraphicalAssets>,
     pub trailers: Option<Trailers>,
     pub pending_diff: Option<PendingDiff>,
     pub build_review: Option<BuildReview>,
@@ -37,9 +38,26 @@ pub struct Events {
     pub save: String,
     pub public_url: String,
     pub public_url_label: String,
+    pub visual_toggle: String,
+    pub visual_toggle_label: String,
+    pub visual_toggle_handler: String,
+    pub visual_editor: String,
     pub languages: BTreeMap<String, String>,
     pub hide_tags: BTreeMap<String, String>,
     pub sources: BTreeMap<String, String>,
+    #[serde(default)]
+    pub creation_steps: BTreeMap<String, EventCreationStep>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventCreationStep {
+    pub path: String,
+    pub heading: String,
+    pub identity: String,
+    pub selector: String,
+    pub label_selector: String,
+    pub label: String,
+    pub handler: String,
 }
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -237,6 +255,26 @@ pub struct Localization {
 
 pub fn parse(text: &str) -> Result<Templates> {
     let t: Templates = toml::from_str(text).context("Invalid page templates")?;
+    if let Some(p) = &t.graphical_assets {
+        let embedded: toml::Value = toml::from_str(include_str!("../templates/store.toml"))?;
+        let expected: GraphicalAssets = embedded["graphical_assets"].clone().try_into()?;
+        ensure!(
+            p.root == expected.root
+                && p.base == expected.base
+                && p.drop == expected.drop
+                && p.preview == expected.preview
+                && p.upload == expected.upload
+                && p.dialog == expected.dialog
+                && p.dialog_title == expected.dialog_title
+                && p.confirm_text == expected.confirm_text
+                && p.cancel_text == expected.cancel_text
+                && serde_json::from_str::<serde_json::Value>(&p.types_json)?
+                    == serde_json::from_str::<serde_json::Value>(&expected.types_json)?
+                && json!(p.slots) == json!(expected.slots)
+                && p.sources.keys().eq(expected.sources.keys()),
+            "Untrusted graphical asset recipe"
+        );
+    }
     if let Some(p) = &t.events {
         ensure!(
             p.origin == "https://steamcommunity.com"
@@ -247,6 +285,10 @@ pub fn parse(text: &str) -> Result<Templates> {
                 && p.save == "button.r-oWN5-ZWBY-"
                 && p.public_url == "input[readonly]"
                 && p.public_url_label == "Event URL when publicly visible:"
+                && p.visual_toggle == "label > input[type=checkbox]"
+                && p.visual_toggle_label == "Use visual editor"
+                && p.visual_toggle_handler == "e=>a(e.currentTarget.checked)"
+                && p.visual_editor == "div.ProseMirror[contenteditable=true]"
                 && p.languages == ["english","german","french","italian","korean","spanish","schinese","tchinese","russian","thai","japanese","portuguese","polish","danish","dutch","finnish","norwegian","swedish","hungarian","czech","romanian","turkish","brazilian","bulgarian","greek","arabic","ukrainian","latam","vietnamese","","indonesian","malay"].into_iter().enumerate().filter(|(_,code)|!code.is_empty()).map(|(id,code)|(id.to_string(),code.to_owned())).collect()
                 && p.hide_tags
                     == BTreeMap::from([
@@ -259,6 +301,41 @@ pub fn parse(text: &str) -> Result<Templates> {
                 && p.sources.keys().collect::<std::collections::BTreeSet<_>>() == toml::from_str::<toml::Value>(include_str!("../templates/store.toml"))?["events"]["sources"].as_table().context("Embedded event sources missing")?.keys().collect::<std::collections::BTreeSet<_>>(),
             "Untrusted event editor recipe"
         );
+        ensure!(
+            p.creation_steps.len() == 2,
+            "Untrusted event creation steps"
+        );
+        for (key, selector, label_selector, label, handler) in [
+            (
+                "category",
+                "div.EventCategory",
+                "div.QmdcYBJFpFQ-",
+                "A Game Update",
+                "()=>g(e)",
+            ),
+            (
+                "type",
+                "div.EventCategory div.xkrQPFDH0LI-",
+                "div.BYKv3JMwS54-",
+                "Regular Update",
+                "()=>this.onCategoryChoice(n)",
+            ),
+        ] {
+            let c = p
+                .creation_steps
+                .get(key)
+                .context("Missing event creation step")?;
+            ensure!(
+                c.path == "/games/{app}/partnerevents/category/"
+                    && c.heading == "Select A Category"
+                    && c.identity == "a[href^='https://store.steampowered.com/app/{app}/']"
+                    && c.selector == selector
+                    && c.label_selector == label_selector
+                    && c.label == label
+                    && c.handler == handler,
+                "Untrusted event creation step {key}"
+            );
+        }
     }
     if let Some(p) = &t.leaderboards {
         ensure!(
@@ -867,4 +944,31 @@ pub struct Leaderboards {
 pub struct LeaderboardField {
     pub kind: String,
     pub options: Option<Vec<String>>,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphicalAssets {
+    pub root: String,
+    pub base: String,
+    pub drop: String,
+    pub preview: String,
+    pub upload: String,
+    pub types_json: String,
+    pub dialog: String,
+    pub dialog_title: String,
+    pub confirm_text: String,
+    pub cancel_text: String,
+    pub slots: BTreeMap<String, GraphicalSlot>,
+    pub sources: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphicalSlot {
+    pub selector: String,
+    pub image_type: String,
+    pub width: u32,
+    pub height: u32,
+    pub rules: Vec<String>,
 }

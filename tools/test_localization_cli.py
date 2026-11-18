@@ -22,6 +22,8 @@ with open('invocations.txt', 'a') as log:
     log.write(code + '\n')
 response = {'fields': fields}
 args = sys.argv
+with open('invocation-args.jsonl', 'a') as log:
+    log.write(json.dumps(args[1:]) + '\n')
 if '--output-last-message' in args:
     pathlib.Path(args[args.index('--output-last-message') + 1]).write_text(json.dumps(response))
 else:
@@ -101,6 +103,12 @@ def main():
         assert {v['code'] for v in languages} == {'english', 'french', 'german'}
         result = run(event_args)
         event_job = Path(result['job'])
+        defaults = json.loads((event_job / 'job.json').read_text())
+        assert defaults['model'] == 'gpt-6.1-terra'
+        assert defaults['reasoning_effort'] == 'medium'
+        cli_args = json.loads((event_job / 'invocation-args.jsonl').read_text().splitlines()[0])
+        assert cli_args[cli_args.index('--model') + 1] == 'gpt-6.1-terra'
+        assert cli_args[cli_args.index('--config') + 1] == 'model_reasoning_effort="medium"'
         translated_event = json.loads((event_job / 'translated.json').read_text())
         assert translated_event['event_id'] == '789'
         assert translated_event['languages']['french']['event_title'] == 'Event french'
@@ -112,6 +120,12 @@ def main():
         run(event_args + ['--resume', str(event_job)])
         assert len((event_job / 'invocations.txt').read_text().splitlines()) == 2
         assert event_csv.read_bytes() == original_csv
+        run(event_args + ['--resume', str(event_job), '--reasoning-effort', 'low'], success=False)
+        low_result = run(event_args + ['--reasoning-effort', 'low'])
+        low_job = Path(low_result['job'])
+        low_args = json.loads((low_job / 'invocation-args.jsonl').read_text().splitlines()[0])
+        assert low_args[low_args.index('--config') + 1] == 'model_reasoning_effort="low"'
+        run(event_args + ['--reasoning-effort', 'high'], success=False)
         print('Passed: both providers, sequential languages, resume, unchanged source, '
               'stale-source and unrelated-edit rejection, import verification.')
 

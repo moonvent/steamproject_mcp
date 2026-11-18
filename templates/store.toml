@@ -2154,6 +2154,28 @@ tabs = "div.AYShSUpazpQ-[role=button]"
 save = "button.r-oWN5-ZWBY-"
 public_url = "input[readonly]"
 public_url_label = "Event URL when publicly visible:"
+visual_toggle = "label > input[type=checkbox]"
+visual_toggle_label = "Use visual editor"
+visual_toggle_handler = "e=>a(e.currentTarget.checked)"
+visual_editor = "div.ProseMirror[contenteditable=true]"
+
+[events.creation_steps.category]
+path = "/games/{app}/partnerevents/category/"
+heading = "Select A Category"
+identity = "a[href^='https://store.steampowered.com/app/{app}/']"
+selector = "div.EventCategory"
+label_selector = "div.QmdcYBJFpFQ-"
+label = "A Game Update"
+handler = "()=>g(e)"
+
+[events.creation_steps.type]
+path = "/games/{app}/partnerevents/category/"
+heading = "Select A Category"
+identity = "a[href^='https://store.steampowered.com/app/{app}/']"
+selector = "div.EventCategory div.xkrQPFDH0LI-"
+label_selector = "div.BYKv3JMwS54-"
+label = "Regular Update"
+handler = "()=>this.onCategoryChoice(n)"
 
 [events.languages]
 "0" = "english"
@@ -2196,8 +2218,8 @@ library_detail = "hide_library_detail"
 [events.sources]
 "store.GetEditModel" = '''GetEditModel(){return this.m_editModel}'''
 "store.SaveModel" = '''async SaveModel(e,t){await this.PreSaveActions(e);let n=await this.InternalSaveAction(e,!1,t);if(n.success!=1)throw n;return n}'''
-"store.PreSaveActions" = '''async PreSaveActions(e){if(this.m_editModel.GetFirstLanguageWithTitle()==32&&this.m_editModel.SetName(this.m_editModel.GetCurEditLanguage(),H(`#EventEditor_Placeholder_Title`)),this.m_editModel.BHasEmailEnabled()){let t=this.m_editModel.GetEmailSettings().sections;for(let n=0;n<t.length;++n){let r=t[n],i=new j1(r,this.m_editModel);if(i.BHasValidVideoURL()){let t=i.GetYouTubeVideoID();if(t&&!i.BHasVideoImage()){let n=U.COMMUNITY_BASE_URL+`gid/`+this.m_editModel.GetClanSteamID().ConvertTo64BitString()+`/fetchyoutubeimage?videoid=`+t,r=U.COMMUNITY_BASE_URL+`public/images/events/media_play_icon.png`;try{let a=await P1.OverlayClanImage(e,n,r,t,740,555);i.SetVideoHashAndExt(a)}catch(e){console.error(`We failed to create a video image, not a blocker: `+Qs(e).strErrorMsg)}}}}}if(this.m_editModel.BHasSaleEnabled()&&this.m_editModel.GetSaleSectionCount()>0&&this.m_editModel.GetSaleSections().forEach(e=>{Bt(e.section_type)&&Mn(e)&&(e.capsules=[])}),await m1(this.m_editModel),await bT(this.m_editModel),this.m_editModel.GetSaleSections()?.forEach(e=>e.tabs?.forEach(e=>Lp(e.tab_tag_filter?.rgNodes))),this.m_editModel.BPushUpdatesToCrowdInAutomatically()){let e=this.m_editModel.GetDescription(0);if(e&&e.includes(`{STEAM_CLAN_IMAGE}`)){let t=e.replaceAll(vt,di);this.m_editModel.SetDescription(0,t)}}}'''
-"store.InternalSaveAction" = '''async InternalSaveAction(t,n,r,i){let a=!!this.m_editModel.GetGID()&&!this.m_editModel.GetGID().startsWith(`old_announce_`);if(n&&!a)return{success:11,msg:H(`#EventEditor_Publish_CannotPublishWithoutSaveFirst`)};if(!this.m_editModel.GetEventModel().loadedAllLanguages)return{success:11,msg:H(`#EventEditor_SaveOrPublish_MissingLocalizationInternalError`)};if(!r&&(a||n)){let n=await e.GetLastUpdateTimeForEvent(t,this.m_editModel.GetEventModel().GID,void 0,null);if(n&&n.last_update_rtime>0&&n.last_update_rtime!=this.m_editModel.GetLastUpdateTime())return console.log(`Clobber Warning Appears: Original Seconds: `+n.last_update_rtime+` update time: `+this.m_editModel.GetLastUpdateTime()+` previous user: `+n.persona_name),{success:27,msg:H(`#EventEditor_SaveOrPublish_ClobberWarning`,Fl(n.last_update_rtime,{bForce24HourClock:!1}),n.persona_name,Fl(this.m_editModel.GetLastUpdateTime(),{bForce24HourClock:!1}))}}let o=this.m_editModel.GetGID(),c=new URLSearchParams;if(c.append(`sessionid`,Tl()),this.m_editModel.GetEventModel().BHasTag(`mod_reviewed`)&&this.m_editModel.AddTag(`mod_require_rereview`),this.m_editModel.BHasTag(`auto_migrated`)&&!this.m_editModel.GetEventModel().bOldAnnouncement&&this.m_editModel.ClearTags([`auto_migrated`]),a||n?(c.append(n?`bPublish`:`bUpdate`,`1`),c.append(`gid`,this.m_editModel.GetGID()),c.append(`announcement_gid`,this.m_editModel.GetAnnouncementGID()),c.append(`unlistedmode`,i?`1`:`0`)):(this.m_editModel.GetEventModel().bOldAnnouncement&&c.append(`announcement_gid`,this.m_editModel.GetAnnouncementGID()),c.append(`bCreate`,`1`)),c.append(`rtime32_visibility_start`,``+this.m_editModel.GetEventVisibilityStartTime()),c.append(`rtime32_visibility_end`,``+this.m_editModel.GetEventVisibilityEndTime()),c.append(`start_time_is_now`,this.m_editModel.GetStartTimeEditChoice()==C1.k_ENow||this.m_editModel.GetVisibilitySetting()==D1.immediate?`1`:`0`),!n){{let e=`Untitled`,t=(this.m_editModel.GetName(0)||``).trim();if(!t||t===e){let t=``;for(let e=0;e<32;++e){let n=(this.m_editModel.GetName(e)||``).trim();if(this.m_editModel.BIsLanguageValidForRealms(e)&&n){t=n;break}}this.m_editModel.SetName(0,t||e)}}c.append(`hidden`,``+this.m_editModel.BHidden()),c.append(`published`,``+this.m_editModel.BPublished()),c.append(`appid`,``+this.m_editModel.GetAppID()),c.append(`event_name`,this.m_editModel.GetName(0)),c.append(`event_type`,``+this.m_editModel.GetEventType()),c.append(`body`,this.m_editModel.GetDescription(0)?this.m_editModel.GetDescription(0):``),c.append(`rtime32_start_time`,``+this.m_editModel.GetEventStartTime()),c.append(`rtime32_end_time`,``+this.m_editModel.GetEventEndTime()),c.append(`jsondata`,``+this.m_editModel.ConstructJSONData()),c.append(`tags`,JSON.stringify(this.m_editModel.GetEventModel().vecTags)),c.append(`build_id`,``+this.m_editModel.GetEventModel().m_nBuildID),c.append(`build_branch`,this.m_editModel.GetEventModel().m_strBuildBranch),this.m_editModel.BHasBroadcaster()&&c.append(`broadcaster_accountid`,``+this.m_editModel.GetBroadcaster().GetAccountID());for(let e=0;e<32;++e)this.m_editModel.BHasLanguage(e)&&(c.append(ac(qs(e))+`_headline`,this.m_editModel.GetName(e)?this.m_editModel.GetName(e):``),c.append(ac(qs(e))+`_body`,this.m_editModel.GetDescription(e)?this.m_editModel.GetDescription(e):``))}let l=this.m_editModel.GetAppID(),u=U.COMMUNITY_BASE_URL+`gid/`+t.ConvertTo64BitString()+`/ajaxcreateupdatedeletepartnerevents/`;try{let r=await Z.default.post(u,c);s(()=>{if(hl(r.status==200&&r.data.success==1,`We should only get 200 if we succeed in this method. Got Result: `+r.data.success),r.data.success!=1&&console.error(`InternalSaveAction`,r.data),this.m_editModel.GetGID()==o){this.m_editModel.ClearDirty(),n?(this.m_editModel.UpdateVisibilityState(r.data.published,r.data.hidden,r.data.unlisted),r.data.forum_topic_id&&(this.m_editModel.GetEventModel().forumTopicGID=r.data.forum_topic_id)):(a||(this.m_editModel.SetGIDs(t,r.data.gid,r.data.announcement_gid),this.InsertUniqueEventGID(t.GetAccountID(),l,r.data.gid)),r.data.localization_updates&&r.data.localization_updates.forEach(e=>{this.m_editModel.GetEventModel().timestamp_loc_updated.set(e.lang,e.timestamp_updated)}));let e=this.m_editModel.GetEventModel();this.m_mapExistingEvents.set(e.GID,e),this.m_editModel.Refresh(e)}});let i=await e.GetLastUpdateTimeForEvent(t,this.m_editModel.GetGID(),void 0,void 0);return i?this.m_editModel.MarkUpdateSuccessful(i.last_update_rtime,i.last_updater_steamid):this.m_editModel.MarkUpdateSuccessful(Math.floor(Date.now()/1e3),Wc.InitFromAccountID(Kl.accountid,U.EUNIVERSE).ConvertTo64BitString()),r.data}catch(e){let t=Qs(e);return console.error(`InternalSaveAction failed: `+t.strErrorMsg,t),{success:2,msg:t.strErrorMsg}}}'''
+"store.PreSaveActions" = '''async PreSaveActions(e){if(this.m_editModel.GetFirstLanguageWithTitle()==32&&this.m_editModel.SetName(this.m_editModel.GetCurEditLanguage(),U(`#EventEditor_Placeholder_Title`)),this.m_editModel.BHasEmailEnabled()){let t=this.m_editModel.GetEmailSettings().sections;for(let n=0;n<t.length;++n){let r=t[n],i=new k2(r,this.m_editModel);if(i.BHasValidVideoURL()){let t=i.GetYouTubeVideoID();if(t&&!i.BHasVideoImage()){let n=V.COMMUNITY_BASE_URL+`gid/`+this.m_editModel.GetClanSteamID().ConvertTo64BitString()+`/fetchyoutubeimage?videoid=`+t,r=V.COMMUNITY_BASE_URL+`public/images/events/media_play_icon.png`;try{let a=await M2.OverlayClanImage(e,n,r,t,740,555);i.SetVideoHashAndExt(a)}catch(e){console.error(`We failed to create a video image, not a blocker: `+nl(e).strErrorMsg)}}}}}if(this.m_editModel.BHasSaleEnabled()&&this.m_editModel.GetSaleSectionCount()>0&&this.m_editModel.GetSaleSections().forEach(e=>{ar(e.section_type)&&rt(e)&&(e.capsules=[])}),await f2(this.m_editModel),await aD(this.m_editModel),this.m_editModel.GetSaleSections()?.forEach(e=>e.tabs?.forEach(e=>ym(e.tab_tag_filter?.rgNodes))),this.m_editModel.BPushUpdatesToCrowdInAutomatically()){let e=this.m_editModel.GetDescription(0);if(e&&e.includes(`{STEAM_CLAN_IMAGE}`)){let t=e.replaceAll(Yt,Ve);this.m_editModel.SetDescription(0,t)}}}'''
+"store.InternalSaveAction" = '''async InternalSaveAction(t,n,r,i){let a=!!this.m_editModel.GetGID()&&!this.m_editModel.GetGID().startsWith(`old_announce_`);if(n&&!a)return{success:11,msg:U(`#EventEditor_Publish_CannotPublishWithoutSaveFirst`)};if(!this.m_editModel.GetEventModel().loadedAllLanguages)return{success:11,msg:U(`#EventEditor_SaveOrPublish_MissingLocalizationInternalError`)};if(!r&&(a||n)){let n=await e.GetLastUpdateTimeForEvent(t,this.m_editModel.GetEventModel().GID,void 0,null);if(n&&n.last_update_rtime>0&&n.last_update_rtime!=this.m_editModel.GetLastUpdateTime())return console.log(`Clobber Warning Appears: Original Seconds: `+n.last_update_rtime+` update time: `+this.m_editModel.GetLastUpdateTime()+` previous user: `+n.persona_name),{success:27,msg:U(`#EventEditor_SaveOrPublish_ClobberWarning`,pd(n.last_update_rtime,{bForce24HourClock:!1}),n.persona_name,pd(this.m_editModel.GetLastUpdateTime(),{bForce24HourClock:!1}))}}let o=this.m_editModel.GetGID(),c=new URLSearchParams;if(c.append(`sessionid`,ju()),this.m_editModel.GetEventModel().BHasTag(`mod_reviewed`)&&this.m_editModel.AddTag(`mod_require_rereview`),this.m_editModel.BHasTag(`auto_migrated`)&&!this.m_editModel.GetEventModel().bOldAnnouncement&&this.m_editModel.ClearTags([`auto_migrated`]),a||n?(c.append(n?`bPublish`:`bUpdate`,`1`),c.append(`gid`,this.m_editModel.GetGID()),c.append(`announcement_gid`,this.m_editModel.GetAnnouncementGID()),c.append(`unlistedmode`,i?`1`:`0`)):(this.m_editModel.GetEventModel().bOldAnnouncement&&c.append(`announcement_gid`,this.m_editModel.GetAnnouncementGID()),c.append(`bCreate`,`1`)),c.append(`rtime32_visibility_start`,``+this.m_editModel.GetEventVisibilityStartTime()),c.append(`rtime32_visibility_end`,``+this.m_editModel.GetEventVisibilityEndTime()),c.append(`start_time_is_now`,this.m_editModel.GetStartTimeEditChoice()==x2.k_ENow||this.m_editModel.GetVisibilitySetting()==T2.immediate?`1`:`0`),!n){{let e=`Untitled`,t=(this.m_editModel.GetName(0)||``).trim();if(!t||t===e){let t=``;for(let e=0;e<32;++e){let n=(this.m_editModel.GetName(e)||``).trim();if(this.m_editModel.BIsLanguageValidForRealms(e)&&n){t=n;break}}this.m_editModel.SetName(0,t||e)}}c.append(`hidden`,``+this.m_editModel.BHidden()),c.append(`published`,``+this.m_editModel.BPublished()),c.append(`appid`,``+this.m_editModel.GetAppID()),c.append(`event_name`,this.m_editModel.GetName(0)),c.append(`event_type`,``+this.m_editModel.GetEventType()),c.append(`body`,this.m_editModel.GetDescription(0)?this.m_editModel.GetDescription(0):``),c.append(`rtime32_start_time`,``+this.m_editModel.GetEventStartTime()),c.append(`rtime32_end_time`,``+this.m_editModel.GetEventEndTime()),c.append(`jsondata`,``+this.m_editModel.ConstructJSONData()),c.append(`tags`,JSON.stringify(this.m_editModel.GetEventModel().vecTags)),c.append(`build_id`,``+this.m_editModel.GetEventModel().m_nBuildID),c.append(`build_branch`,this.m_editModel.GetEventModel().m_strBuildBranch),this.m_editModel.BHasBroadcaster()&&c.append(`broadcaster_accountid`,``+this.m_editModel.GetBroadcaster().GetAccountID());for(let e=0;e<32;++e)this.m_editModel.BHasLanguage(e)&&(c.append(od(bl(e))+`_headline`,this.m_editModel.GetName(e)?this.m_editModel.GetName(e):``),c.append(od(bl(e))+`_body`,this.m_editModel.GetDescription(e)?this.m_editModel.GetDescription(e):``))}let l=this.m_editModel.GetAppID(),u=V.COMMUNITY_BASE_URL+`gid/`+t.ConvertTo64BitString()+`/ajaxcreateupdatedeletepartnerevents/`;try{let r=await Z.default.post(u,c);s(()=>{if(su(r.status==200&&r.data.success==1,`We should only get 200 if we succeed in this method. Got Result: `+r.data.success),r.data.success!=1&&console.error(`InternalSaveAction`,r.data),this.m_editModel.GetGID()==o){this.m_editModel.ClearDirty(),n?(this.m_editModel.UpdateVisibilityState(r.data.published,r.data.hidden,r.data.unlisted),r.data.forum_topic_id&&(this.m_editModel.GetEventModel().forumTopicGID=r.data.forum_topic_id)):(a||(this.m_editModel.SetGIDs(t,r.data.gid,r.data.announcement_gid),this.InsertUniqueEventGID(t.GetAccountID(),l,r.data.gid)),r.data.localization_updates&&r.data.localization_updates.forEach(e=>{this.m_editModel.GetEventModel().timestamp_loc_updated.set(e.lang,e.timestamp_updated)}));let e=this.m_editModel.GetEventModel();this.m_mapExistingEvents.set(e.GID,e),this.m_editModel.Refresh(e)}});let i=await e.GetLastUpdateTimeForEvent(t,this.m_editModel.GetGID(),void 0,void 0);return i?this.m_editModel.MarkUpdateSuccessful(i.last_update_rtime,i.last_updater_steamid):this.m_editModel.MarkUpdateSuccessful(Math.floor(Date.now()/1e3),hu.InitFromAccountID(bd.accountid,V.EUNIVERSE).ConvertTo64BitString()),r.data}catch(e){let t=nl(e);return console.error(`InternalSaveAction failed: `+t.strErrorMsg,t),{success:2,msg:t.strErrorMsg}}}'''
 "model.GetAppID" = '''GetAppID(){return this.m_curModel.appid}'''
 "model.GetGID" = '''GetGID(){return this.m_curModel.GID?this.m_curModel.GID:``}'''
 "model.GetClanSteamID" = '''GetClanSteamID(){return this.m_curModel.clanSteamID}'''
@@ -2213,15 +2235,15 @@ library_detail = "hide_library_detail"
 "model.SetVisibilityPublishingSetup" = '''SetVisibilityPublishingSetup(e){e!=this.visibilitySetting&&(this.visibilitySetting=e,this.SetDirty(16))}'''
 "model.GetVisibilitySetting" = '''GetVisibilitySetting(){return this.visibilitySetting}'''
 "model.GetVisibilityState" = '''GetVisibilityState(){return this.m_curModel.visibility_state}'''
-"model.BHidden" = '''BHidden(){return this.m_curModel.visibility_state==Cn.k_EEventStateUnpublished||this.m_curModel.visibility_state==Cn.k_EEventStateStaged}'''
-"model.BPublished" = '''BPublished(){return this.m_curModel.visibility_state==Cn.k_EEventStateStaged||this.m_curModel.visibility_state==Cn.k_EEventStateVisible||this.m_curModel.visibility_state==Cn.k_EEventStateUnlisted}'''
-"model.BUnlisted" = '''BUnlisted(){return this.m_curModel.visibility_state==Cn.k_EEventStateUnlisted}'''
+"model.BHidden" = '''BHidden(){return this.m_curModel.visibility_state==On.k_EEventStateUnpublished||this.m_curModel.visibility_state==On.k_EEventStateStaged}'''
+"model.BPublished" = '''BPublished(){return this.m_curModel.visibility_state==On.k_EEventStateStaged||this.m_curModel.visibility_state==On.k_EEventStateVisible||this.m_curModel.visibility_state==On.k_EEventStateUnlisted}'''
+"model.BUnlisted" = '''BUnlisted(){return this.m_curModel.visibility_state==On.k_EEventStateUnlisted}'''
 "model.SetLibrarySpotlight" = '''SetLibrarySpotlight(e){this.m_curModel.jsondata.library_spotlight!==e&&(this.m_curModel.jsondata.library_spotlight=e,this.SetDirty(32))}'''
 "model.BHasTag" = '''BHasTag(e){return this.m_curModel.BHasTag(e)}'''
 "model.SetTag" = '''SetTag(e,t){t?this.AddTag(e):this.ClearTags([e])}'''
 "model.GetEventModel" = '''GetEventModel(){return this.m_curModel}'''
 "model.GetOriginalEventModel" = '''GetOriginalEventModel(){return this.m_originalEvent}'''
-"model.ConstructJSONData" = '''ConstructJSONData(){return this.m_curModel.jsondata?JSON.stringify(tO(this.m_curModel.jsondata)):``}'''
+"model.ConstructJSONData" = '''ConstructJSONData(){return this.m_curModel.jsondata?JSON.stringify(Hk(this.m_curModel.jsondata)):``}'''
 "model.GetEventType" = '''GetEventType(){return this.m_curModel.type}'''
 "model.BWillShowOnLibraryOverviewDueToSettings" = '''BWillShowOnLibraryOverviewDueToSettings(){return this.BIsAllowedOnLibraryOverview()&&!this.BHasTag(`hide_library_overview`)&&!this.BHasTag(`mod_hide_library_overview`)}'''
 "model.BWillShowOnLibraryDetailDueToSettings" = '''BWillShowOnLibraryDetailDueToSettings(){return this.BIsAllowedOnLibraryDetail()&&!this.BHasTag(`hide_library_detail`)&&!this.BHasTag(`mod_hide_library_detail`)}'''
@@ -2229,3 +2251,632 @@ library_detail = "hide_library_detail"
 "model.BWillShowInNotificationsDueToSettings" = '''BWillShowInNotificationsDueToSettings(){return this.BIsAllowedInNotifications()}'''
 "model.BIsDirty" = '''BIsDirty(){return this.m_bChanged}'''
 "model.GetAllTags" = '''GetAllTags(){return this.m_curModel.vecTags}'''
+
+# Reviewed native base store/library artwork upload pipeline.
+[graphical_assets]
+root = "#tab_graphicalassets_content"
+base = "#override_base"
+drop = "#game_image_drop"
+preview = "#game_image_drop_preview"
+upload = "#image_upload_btn"
+types_json = "[{\"confirmation_required\":true,\"height\":430,\"label\":\"Header Capsule\",\"localized\":true,\"name\":\"Header Capsule\",\"overrideable\":true,\"path\":\"header_image|header|assets|header_image|image\",\"tab\":\"store\",\"width\":920},{\"confirmation_required\":true,\"height\":174,\"label\":\"Small Capsule\",\"localized\":true,\"name\":\"Small Capsule\",\"overrideable\":true,\"path\":\"small_capsule|capsule|assets|small_capsule|image\",\"tab\":\"store\",\"width\":462},{\"confirmation_required\":true,\"height\":706,\"label\":\"Main Capsule\",\"localized\":true,\"name\":\"Main Capsule\",\"overrideable\":true,\"path\":\"main_capsule|capsule_616x353|assets|main_capsule|image\",\"tab\":\"store\",\"width\":1232},{\"confirmation_required\":true,\"height\":464,\"label\":\"Package Header\",\"localized\":true,\"name\":\"Package Header\",\"path\":\"header_image|header|assets|header_image|image\",\"tab\":\"store\",\"width\":1414},{\"confirmation_required\":true,\"height\":896,\"label\":\"Vertical Capsule\",\"localized\":true,\"name\":\"Vertical Capsule\",\"overrideable\":true,\"path\":\"hero_capsule|hero_capsule|assets|hero_capsule|image\",\"tab\":\"store\",\"width\":748},{\"height\":810,\"label\":\"Page Background\",\"localized\":false,\"name\":\"Page Background\",\"path\":\"page_background|page_bg_raw|assets|page_background_raw\",\"tab\":\"store\",\"width\":1438},{\"deprecated\":true,\"height\":337,\"localized\":false,\"name\":\"Broadcast Left Side Panel (old dimensions)\",\"path\":\"broadcast|broadcast_left_panel|assets|broadcast_left_panel|image\",\"tab\":\"broadcast\",\"width\":155},{\"height\":433,\"label\":\"Broadcast Left Side Panel\",\"localized\":false,\"name\":\"Broadcast Left Side Panel\",\"path\":\"broadcast|broadcast_left_panel|assets|broadcast_left_panel|image\",\"tab\":\"broadcast\",\"width\":199},{\"deprecated\":true,\"height\":337,\"localized\":false,\"name\":\"Broadcast Right Side Panel (old dimensions)\",\"path\":\"broadcast|broadcast_right_panel|assets|broadcast_right_panel|image\",\"tab\":\"broadcast\",\"width\":155},{\"height\":433,\"label\":\"Broadcast Right Side Panel\",\"localized\":false,\"name\":\"Broadcast Right Side Panel\",\"path\":\"broadcast|broadcast_right_panel|assets|broadcast_right_panel|image\",\"tab\":\"broadcast\",\"width\":199},{\"confirmation_required\":true,\"height\":1240,\"label\":\"Library Hero\",\"localized\":true,\"name\":\"Library Hero\",\"overrideable\":false,\"path\":\"library_hero|library_hero|assets|library_hero|image\",\"tab\":\"library\",\"width\":3840},{\"confirmation_required\":true,\"height\":900,\"label\":\"Library Capsule\",\"localized\":true,\"name\":\"Library Capsule\",\"overrideable\":false,\"path\":\"library_capsule|library_capsule|assets|library_capsule|image\",\"tab\":\"library\",\"width\":600},{\"confirmation_required\":true,\"height\":430,\"label\":\"Library Header\",\"localized\":true,\"name\":\"Library Header\",\"overrideable\":false,\"path\":\"library_header|library_header|assets|library_header|image\",\"tab\":\"library\",\"width\":920},{\"confirmation_required\":true,\"contained\":true,\"height\":720,\"label\":\"Library Logo\",\"localized\":true,\"name\":\"Library Logo\",\"overrideable\":false,\"path\":\"library_logo|logo|assets|library_logo|image\",\"tab\":\"library\",\"width\":1280},{\"enforce_min\":true,\"height\":1080,\"label\":\"Screenshot\",\"localized\":false,\"name\":\"Screenshot\",\"path\":\"screenshot|assets|screenshots|\",\"tab\":\"screenshot\",\"width\":1920},{\"enforce_min\":true,\"height\":0,\"hidden\":true,\"localized\":true,\"name\":\"ScreenshotLocalized\",\"path\":\"screenshot_localized|assets|screenshots|\",\"tab\":\"screenshot\",\"width\":0}]"
+
+dialog = 'form[role="dialog"]'
+dialog_title = "Graphical Asset Rules"
+confirm_text = "Confirm and Upload"
+cancel_text = "Cancel"
+
+[graphical_assets.sources]
+AgreeToBaseAssetsUpload = '''function AgreeToBaseAssetsUpload()
+{
+	if ( $J( '.graphical_assets_base_assets_drop_warning' ).is( ":visible" ) )
+	{
+		$J( '.graphical_assets_base_assets_drop_warning' ).hide();
+		$J( '.drag_and_drop_contents' ).show();
+	}
+}'''
+AppendImageToFormData = '''function AppendImageToFormData( fd, key, filename, img )
+{
+	var data = img.src;
+	if ( data.slice( 0, 10 ) !== 'data:image' )
+	{
+		var can = jQuery("<canvas/>")[0];
+		var ctx = can.getContext('2d');
+		ctx.canvas.width = img.width;
+		ctx.canvas.height = img.height;
+		ctx.drawImage(img, 0, 0);
+		data = can.toDataURL( "image/png" );
+	}
+	var blob = DataURItoBlob( data );
+	fd.append( key, blob, filename );
+}'''
+CreateImageReaderOnLoadFunc = '''function CreateImageReaderOnLoadFunc( file, loadedImages, numFiles, fnLoadComplete )
+{
+	return function( evt )
+	{
+		var img = new Image;
+		img.alt = file.name;
+		img.onload = function() { OnIndividualImageLoaded( file.name, img, loadedImages, numFiles, fnLoadComplete ); };
+		img.onerror = function( e ) { OnIndividualImageLoaded( file.name, null, loadedImages, numFiles, fnLoadComplete ); };
+		img.crossOrigin = 'anonymous';
+		img.src = evt.target.result;
+	};
+}'''
+LoadImageFilesForUpload = '''function LoadImageFilesForUpload( files, fnLoadComplete )
+{
+	var loadedImages = [];
+	for ( var i = 0; i < files.length; i++ )
+	{
+		var file = files[i];
+		var reader = new FileReader;
+		reader.onload = CreateImageReaderOnLoadFunc( file, loadedImages, files.length, fnLoadComplete );
+
+		reader.readAsDataURL( files[i] );
+	}
+}'''
+OnImageDrop = '''function OnImageDrop( evt )
+{
+	evt.stopPropagation();
+	evt.preventDefault();
+
+	var files = evt.originalEvent.dataTransfer.files; // FileList object.
+
+	$J( evt.currentTarget ).removeClass( 'drag_over' );
+	LoadImageFilesForUpload( files );
+}'''
+OnIndividualImageLoaded = '''function OnIndividualImageLoaded( filename, loadedImage, loadedImages, numFiles, fnLoadComplete )
+{
+	var result = { 'filename': filename, 'image': loadedImage };
+	var fnOnComplete = fnLoadComplete ? fnLoadComplete : OnImagesLoadComplete;
+	loadedImages.push( result );
+
+	if ( loadedImages.length == numFiles )
+		fnOnComplete( loadedImages );
+}'''
+SubmitImageUpload = '''function SubmitImageUpload( itemID, type, altAssetIndex, altAssetFilenamePostfix, bSkipConfirmation )
+{
+	var previews = $J( '#game_image_drop_preview div.screenshot_upload_preview' );
+	if ( previews.length == 0 )
+		return false;
+
+	UploadImages( previews, itemID, type, altAssetIndex, altAssetFilenamePostfix, bSkipConfirmation );
+
+	return false;
+}'''
+DataURItoBlob = '''function DataURItoBlob( dataURI )
+{
+	var splitpoint = dataURI.indexOf( ',' );
+	var binary = atob( dataURI.slice( splitpoint + 1 ) );
+	var mimetype = dataURI.slice( 5, splitpoint ).split( ';' )[ 0 ];
+	var array = [];
+	for(var i = 0; i < binary.length; i++) {
+		array.push(binary.charCodeAt(i));
+	}
+	return new Blob([new Uint8Array(array)], {type: mimetype});
+}'''
+OnImagesLoadComplete = '''function OnImagesLoadComplete( images )
+{
+	for ( var i = 0; i < images.length; i++ )
+	{
+		if ( !images[i]['image'] )
+			continue;
+
+		// make sure the upload button is enabled
+		$J( '#game_image_drop' ).addClass( 'has_files' );
+
+		var filename = images[i].filename;
+		var image = images[i]['image'];
+
+		var targetDiv = $J('<div>');
+		targetDiv.appendTo( $J( '#game_image_drop_preview') );
+		targetDiv.addClass( 'screenshot_upload_preview' );
+
+		var screenshotDiv = $J('<div class="actual_screenshot" style="background-image: url( ' + image.src + ')"></div>');
+		screenshotDiv.data( 'filename', filename );
+		screenshotDiv.data( 'image', image );
+		screenshotDiv.appendTo( targetDiv );
+
+		// add type select
+		const bIsAssetOverride = $J( '#alternative_asset_override_name' ).length;
+		const bPreventStoreAssetUploads = $J( '#drag_and_drop_store_warning' ).length;
+		var localizedType = false;
+		let bShowAssetOverrideWarning = false;
+		let bShowStoreAssetPreventionWarning = false;
+		let bShowDeprecatedAssetWarning = false;
+		var imageType = DetermineImageType( image );
+		var selectType = $J( '<select id="image_type_select_form" class="image_type_select" onchange="return OnImageSelectTypeChanged( this );"></select>');
+		for ( var iImageType = 0; iImageType < g_ImageTypes.length; iImageType++ )
+		{
+			const bPreventStoreTypeImages = bPreventStoreAssetUploads && IsImageTypeValid( image, g_ImageTypes[iImageType] ) && g_ImageTypes[iImageType].tab === 'store';
+			if ( IsImageTypeValid( image, g_ImageTypes[iImageType] ) && !g_ImageTypes[iImageType].hidden && !bPreventStoreTypeImages )
+			{
+				var option = $J( '<option/>', { value: g_ImageTypes[ iImageType ].name } ).text( g_ImageTypes[ iImageType ].label || g_ImageTypes[ iImageType ].name );
+				option.appendTo ( selectType );
+				if ( g_ImageTypes[ iImageType ].name == imageType )
+				{
+					localizedType = g_ImageTypes[ iImageType ].localized;
+
+					bShowAssetOverrideWarning = false;
+					if ( g_ImageTypes[ iImageType ].overrideable && bIsAssetOverride )
+					{
+						bShowAssetOverrideWarning = true;
+					}
+
+					if( g_ImageTypes[ iImageType ].deprecated )
+					{
+						bShowDeprecatedAssetWarning = true;
+					}
+				}
+			}
+
+			if ( bPreventStoreTypeImages )
+				bShowStoreAssetPreventionWarning = true;
+		}
+
+		if ( bShowAssetOverrideWarning )
+		{
+			targetDiv.append( $J( '<div/>', { class: 'overridden_asset_warning' } ).text( 'Store Override Image' ) );
+		}
+
+		if ( bShowStoreAssetPreventionWarning )
+		{
+			targetDiv.append( $J( '<div/>', { class: 'store_asset_warning' } ).text( 'Must select an asset set before uploading store assets' ) );
+		}
+
+		if ( bShowDeprecatedAssetWarning )
+		{
+			targetDiv.append( $J( '<div/>', { class: 'store_asset_warning' } ).text( 'These dimensions are deprecated. They will still function but are not recommended for this asset.' ) );
+		}
+
+
+		if ( selectType.children().length == 0 ) // If nothing applied, then indicate image not applicable.
+		{
+			targetDiv.append( $J( '<div/>', { style: 'color:orange'  } ).text( "Dimensions provided do not match any known assets. This image will not be saved." ) );
+
+			// let the user discard the unusable image so it doesn't block uploading the rest
+			const elRemove = $J( '<div/>', { 'class': 'screenshot_upload_preview_remove' } ).text( 'X' );
+			elRemove.on( 'click', function()
+			{
+				$J( this ).closest( '.screenshot_upload_preview' ).remove();
+				if ( $J( '#game_image_drop_preview div.screenshot_upload_preview' ).length == 0 )
+					$J( '#game_image_drop' ).removeClass( 'has_files' );
+			} );
+			targetDiv.append( elRemove );
+		}
+		else
+		{
+			if ( selectType.children().length > 1 )
+			{
+				const option = $J( '<option value="" selected disabled hidden >Select Image Type...</option>' );
+				option.prependTo( selectType );
+				targetDiv.addClass( "must_select_type" );
+			}
+
+			selectType.appendTo( targetDiv );
+			targetDiv.append( '<br>' );
+		}
+
+		// add all-ages appropriate radio buttons
+		var divAllAgesAppropriate = $J( '<div class="image_all_ages_appropriate" id="screenshot_appropriate_section"></div>' );
+		var labelAllAgesAppropriate = $J( '<div class="image_all_ages_appropriate_label">Is this screenshot suitable for all ages?</div>' );
+		const nPreviewID = g_nNextUploadPreviewID++;
+		var radioAllAgesAppropriateYes = $J( '<input class="image_all_ages_appropriate_radio" type="radio" name="screenshot_appropriate[' + nPreviewID + ']" id="screenshot_appropriate_yes[' + nPreviewID + ']" value="yes"><label for="yes">YES</label>' );
+		var radioAllAgesAppropriateNo = $J( '<input class="image_all_ages_appropriate_radio" type="radio" name="screenshot_appropriate[' + nPreviewID + ']" id="screenshot_appropriate_no[' + nPreviewID + ']" value="no"><label for="no">NO</label>' );
+		labelAllAgesAppropriate.appendTo( divAllAgesAppropriate );
+		radioAllAgesAppropriateYes.appendTo( divAllAgesAppropriate );
+		radioAllAgesAppropriateNo.appendTo( divAllAgesAppropriate );
+
+		divAllAgesAppropriate.appendTo( targetDiv );
+
+		if( imageType == "Screenshot" )
+			divAllAgesAppropriate.show();
+		else
+			divAllAgesAppropriate.hide();
+
+		// add language select
+		var selectLanguage = $J( '<select id="image_language_select_form" class="image_language_select"></select>');
+		var languages = GetSupportedLanguages();
+		var bLanguageInFileName = false;
+		for ( var key in languages )
+		{
+			var option = $J( '<option/>', { value: key } ).text( languages[key] );
+			option.appendTo( selectLanguage );
+
+			if ( BLanguageInFileName( key, filename ) )
+			{
+				option.prop( 'selected', true );
+				bLanguageInFileName = true;
+			}
+		}
+
+		// list is sorted alphabetically, so default to english rather than whatever sorts first
+		if ( !bLanguageInFileName )
+			selectLanguage.val( 'english' );
+		selectLanguage.appendTo( targetDiv );
+
+		const elFilename =  $J( '<div/>', { 'class': 'image_file_name' } ).text( filename );
+		targetDiv.append( elFilename );
+
+		if ( localizedType )
+			selectLanguage.show();
+		else
+			selectLanguage.hide();
+	}
+}'''
+UploadImages = '''function UploadImages( previews, itemID, type, altAssetIndex, replaceAssetKeyPostfix, bSkipConfirmation )
+{
+    // Album image types (cover art, etc.) aren't in the list of known image types because we don't want any of the
+    // other code that relies on this path (store contents, screenshots) to see or know about those types. Instead we
+    // skip over all of the extra work looking for a type to match and just store what we're given.
+    var isAlbumImageType = (type == 'AlbumCover' || type == 'AlbumAdditional');
+
+	var cScreenshots = 0;
+	var fd = new FormData();
+	let rgImageConfirmationData = [];
+	for ( var i = 0; i < previews.length; i++ )
+	{
+		var preview = $J( previews[i] );
+		var filename = $J( preview.find( 'div.actual_screenshot' )[0] ).data( 'filename' );
+		if( !filename )
+			continue;
+		var image = $J( preview.find( 'div.actual_screenshot' )[0] ).data( 'image' );
+		var strKey = "dummy";
+
+		if ( isAlbumImageType )
+		{
+			strKey = type + '_' + i;
+
+			// if we have a language selected, route it through as additional data through the 'params' blob of the form
+			var strSelectedLanguage = $J( preview.find( 'select.image_language_select :selected' )[0] ).val();
+			if ( strSelectedLanguage && strSelectedLanguage != 'default' )
+            {
+				fd.append( 'params[' + filename + '][language]', strSelectedLanguage );
+            }
+		}
+		else
+		{
+		    var strSelectedType = $J( preview.find( 'select.image_type_select :selected' )[0] ).val();
+		    if( !strSelectedType )
+		        strSelectedType = $J( preview.find( 'input.image_type_select' )[0] ).val();
+
+			if ( !strSelectedType )
+			{
+				alert( 'Please ensure that an image type is selected for every image uploaded.' );
+				return false;
+			}
+
+		    var nParentID = $J( preview.find( 'input.image_parent_input' )[0] ).val();
+		    var strSelectedLanguage = $J( preview.find( 'select.image_language_select :selected' )[0] ).val();
+
+		    // get type information
+		    var imageType;
+		    for ( var iImageType = 0; iImageType < g_ImageTypes.length; iImageType++ )
+		    {
+		        if ( g_ImageTypes[iImageType].name == strSelectedType )
+		            imageType = g_ImageTypes[iImageType];
+		    }
+
+		    // build key and append. Need to special case screenshots path.
+		    strKey = imageType.path;
+		    if ( strSelectedType == 'Screenshot' )
+			{
+				strKey = strKey + cScreenshots++ + '|english[]';
+
+				// Screenshots must specify whether they are all-ages appropriate.
+				var strAllAgesAppropriate = $J( preview.find( 'input.image_all_ages_appropriate_radio:checked' ) ).val();
+				if( strAllAgesAppropriate == 'yes' || strAllAgesAppropriate == 'no' )
+				{
+					var bAllAges = strAllAgesAppropriate == 'yes' ? true:false;
+					fd.append( 'params[' + filename + '][all_ages]', bAllAges ? '1':'0' );
+					var extension = filename.match(/\.[0-9a-z]+$/i)[0];
+					var lastidx = filename.lastIndexOf(extension);
+					filename = [filename.slice(0,lastidx), bAllAges ? '.AA1':'', extension].join('');
+				}
+				else
+				{
+					alert( 'Please specify whether each screenshot is suitable for all ages.' );
+					return false;
+				}
+			}
+
+		    if ( strSelectedType == 'ScreenshotLocalized' )
+		        strKey = strKey + nParentID;
+
+			if ( imageType.localized && !strSelectedLanguage )
+			{
+				alert( 'Please ensure that a language is selected for every image where available.' );
+				return false;
+			}
+
+		    if ( imageType.localized )
+		        strKey = strKey + '|' + strSelectedLanguage;
+
+		    if ( imageType.overrideable && replaceAssetKeyPostfix !== "" && altAssetIndex !== "" )
+		    {
+		        // Updates the end of the filename and the key for the key-value
+		        strKey = strKey.replace('|assets|', '_alt_assets_' + replaceAssetKeyPostfix + '|alt_assets|' + altAssetIndex + '|');
+		    }
+
+			if ( !bSkipConfirmation && altAssetIndex === "" && strSelectedLanguage === 'english' && type !== 'Advertising' && imageType.confirmation_required )
+			{
+				rgImageConfirmationData.push( { 'image_src': image.src, 'image_def': imageType } );
+			}
+		}
+
+		// previously just passed file object through to this point, however because
+		// we can now take images from a remote URL, to unify paths we just get the
+		// image data from the loaded Image object
+		AppendImageToFormData( fd, strKey, filename, image );
+	}
+
+	// Must define global fn ShowImageConfirmationDialog in webui
+	if ( rgImageConfirmationData.length && ( typeof window.ShowImageConfirmationDialog !== 'undefined' ) )
+	{
+		window.ShowImageConfirmationDialog( rgImageConfirmationData );
+		return false;
+	}
+
+	fd.append( 'sessionid', g_sessionID );
+	var strPostURL = '';
+	var strRedirectURL = '';
+	if ( type === 'Package' )
+	{
+		strPostURL = 'https://partner.steamgames.com/admin/store/packagesave/' + itemID + '?activetab=tab_graphicalassets&json=1';
+		strRedirectURL = 'https://partner.steamgames.com/admin/store/package/' + itemID + '?activetab=tab_graphicalassets';
+	}
+	else if ( type === 'Bundle' )
+	{
+		strPostURL = 'https://partner.steamgames.com/bundles/savestore/' + itemID + '?activetab=tab_graphicalassets&json=1';
+		strRedirectURL = 'https://partner.steamgames.com/bundles/view/' + itemID + '?activetab=tab_graphicalassets';
+	}
+	else if ( isAlbumImageType )
+	{
+	    // Note that for albums, "itemID" actually means "appID". We save this image content in the Steamworks config, not
+	    // the store data.
+	    fd.append( 'appID', itemID );
+	    fd.append( 'requestType', type );
+
+	    strPostURL = 'https://partner.steamgames.com/images/upload/';
+	    strRedirectURL = 'https://partner.steamgames.com/apps/musicalbumimages/' + itemID;
+	}
+	else
+	{
+		strPostURL = 'https://partner.steamgames.com/admin/game/save/' + itemID + '?activetab=tab_graphicalassets&json=1';
+		strRedirectURL = 'https://partner.steamgames.com/admin/game/edit/' + itemID + '?activetab=tab_graphicalassets';
+
+		let url = new URL( window.location );
+
+		// Add the alt_asset_index
+		if( altAssetIndex !== "" )
+		{
+			strPostURL += '&alt_asset_index=' + altAssetIndex;
+			strRedirectURL += '&alt_asset_index=' + altAssetIndex;
+		}
+		else if ( url.searchParams.has( 'base_assets' ) )
+		{
+			strPostURL += '&base_assets=1';
+			strRedirectURL += '&base_assets=1';
+		}
+	}
+
+	$J('#AdminLoading').show();
+	$J('#AdminLoadingBG').show();
+
+	jQuery.ajax( {
+		url: strPostURL,
+		cache: false,
+		data: fd,
+		contentType: false,
+		processData: false,
+		type: 'POST',
+		complete: function( response )
+		{
+			let redirectURL = new URL( strRedirectURL );
+			let urlSearchParams = new URLSearchParams( window.location.search );
+			const subTab = urlSearchParams.get( "subtab" );
+			if ( response.responseText )
+			{
+				try
+				{
+					var json = jQuery.parseJSON( response.responseText );
+					if ( json.redirect )
+					{
+						redirectURL = new URL( json.redirect );
+					}
+				}
+				catch(err)
+				{
+				}
+			}
+
+			if ( subTab )
+				redirectURL.searchParams.set( "subtab", subTab );
+
+			document.location = redirectURL;
+		}
+	});
+
+	return false;
+}'''
+BLanguageInFileName = '''function BLanguageInFileName( key, filename )
+{
+	var g_rgWhiteSpace = [ ' ', '-', '_', '(', ')', '.' ];
+
+	// Make somewhat restrictive to try and skip false positives, like partial language matches in other words
+	var iLangInName = filename.toLowerCase().indexOf( key.toLowerCase() );
+	if ( iLangInName == -1 )
+		return false;
+
+	// check char after is whitespace or uppercase
+	if ( filename.length > iLangInName + key.length )
+	{
+		var charAfter = filename.charAt( iLangInName + key.length );
+		if ( charAfter != charAfter.toUpperCase() && jQuery.inArray( charAfter, g_rgWhiteSpace ) == -1 )
+			return false;
+	}
+
+	// For languages at the start of the file name, if we passed the "next character is punctuation or upper case"
+	// check, we're done. This handles cases where the file is just "german.jpg"
+	if ( iLangInName == 0 )
+		return true;
+
+	// check first char before is uppercase. ex: MyImageGerman.png
+	if ( filename.charAt( iLangInName ) == filename.charAt( iLangInName ).toUpperCase() )
+		return true;
+
+	// check char before is whitespace
+	var charBefore = filename.charAt( iLangInName - 1 );
+	if ( jQuery.inArray( charBefore, g_rgWhiteSpace ) != -1 )
+		return true;
+
+	return false;
+}'''
+DetermineImageType = '''function DetermineImageType( image )
+{
+	for ( var iImageType = 0; iImageType < g_ImageTypes.length; iImageType++ )
+	{
+		var ImageType = g_ImageTypes[iImageType];
+
+		if ( ImageType.width == 0 )
+			continue;
+
+		if ( !IsImageTypeValid( image, ImageType ) )
+			continue;
+
+		return ImageType.name;
+	}
+
+	return '';
+}'''
+IsImageTypeValid = '''function IsImageTypeValid( image, ImageType )
+{
+	var bSupports2X = ImageType.supports2x;
+
+	// Some image types like screenshots just have a min
+	if ( ImageType.enforce_min )
+	{
+		if ( ImageType.width !== 0 && image.width < ImageType.width )
+			return false;
+
+		if ( ImageType.height !== 0 && image.height < ImageType.height )
+			return false;
+	}
+	else if ( ImageType.contained )
+	{
+		if ( image.width !== ImageType.width && image.height !== ImageType.height )
+			return false;
+	}
+	else
+	{
+		if ( ImageType.width != 0 && ImageType.width != image.width &&
+			( !bSupports2X || ImageType.width * 2 != image.width ) )
+			return false;
+
+		// some image types don't have a set height (background)
+		if ( ImageType.height != 0 && ImageType.height != image.height &&
+			( !bSupports2X || ImageType.height * 2 != image.height ) )
+			return false;
+	}
+
+	return true
+}'''
+OnImageSelectTypeChanged = '''function OnImageSelectTypeChanged( target )
+{
+	var imageType;
+	for ( var iImageType = 0; iImageType < g_ImageTypes.length; iImageType++ )
+	{
+		if ( g_ImageTypes[iImageType].name == target.value )
+			imageType = g_ImageTypes[iImageType];
+	}
+
+	var languageSelect = $J( target ).parent().find( 'select.image_language_select' )[0];
+	if ( imageType.localized )
+		languageSelect.show();
+	else
+		languageSelect.hide();
+
+	var sectionAllAgesAppropriate = $J( target ).parent().find( 'div[id=screenshot_appropriate_section]' );
+	if(target.value == "Screenshot" )
+		sectionAllAgesAppropriate.show();
+	else
+		sectionAllAgesAppropriate.hide();
+
+	let elOverrideWarning = $J( target ).parent().find( 'div.overridden_asset_warning' )[0];
+	if ( elOverrideWarning )
+	{
+		if ( imageType.overrideable )
+			elOverrideWarning.show();
+		else
+			elOverrideWarning.hide();
+	}
+
+	if ( imageType )
+	{
+		$J( target ).parent().removeClass( 'must_select_type' );
+	}
+
+	return false;
+}'''
+
+[graphical_assets.slots.header_capsule]
+selector = "#header_image"
+image_type = "Header Capsule"
+width = 920
+height = 430
+rules = ["I confirm that this capsule contains a legible logo (it should fill at least 1/3 of the image)", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+[graphical_assets.slots.small_capsule]
+selector = "#capsule_image"
+image_type = "Small Capsule"
+width = 462
+height = 174
+rules = ["I confirm that this capsule contains a legible logo (it should fill most of the image dimensions)", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+[graphical_assets.slots.main_capsule]
+selector = "#capsule_616x353_image"
+image_type = "Main Capsule"
+width = 1232
+height = 706
+rules = ["I confirm that this capsule contains a legible logo (it should fill at least 1/3 of the image)", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+[graphical_assets.slots.vertical_capsule]
+selector = "#hero_image"
+image_type = "Vertical Capsule"
+width = 748
+height = 896
+rules = ["I confirm that this capsule contains a legible logo (it should fill at least 1/3 of the image)", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+[graphical_assets.slots.page_background]
+selector = "#page_background"
+image_type = "Page Background"
+width = 1438
+height = 810
+rules = []
+
+[graphical_assets.slots.library_header]
+selector = "#library_header_image"
+image_type = "Library Header"
+width = 920
+height = 430
+rules = ["I confirm that this capsule contains a legible logo (it should fill at least 1/3 of the image)", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+[graphical_assets.slots.library_capsule]
+selector = "#library_600x900_image"
+image_type = "Library Capsule"
+width = 600
+height = 900
+rules = ["I confirm that this capsule contains a legible logo (it should fill at least 1/3 of the image)", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+[graphical_assets.slots.library_hero]
+selector = "#library_hero_image"
+image_type = "Library Hero"
+width = 3840
+height = 1240
+rules = ["I confirm that this image does not include any text or logos (your game logo should be uploaded separately as a transparent PNG)"]
+
+[graphical_assets.slots.library_logo]
+selector = "#logo_image"
+image_type = "Library Logo"
+width = 1280
+height = 720
+rules = ["I confirm that this logo is on a transparent background", "I confirm that this capsule contains no additional text aside from the game's logo"]

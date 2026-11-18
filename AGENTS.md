@@ -385,8 +385,11 @@ Use `translate-localization --help` and README for provider/model selection.
 Translate only languages present in the fresh export. Each fresh CLI agent gets
 one target language, with sequential execution and private artifacts. Do not
 supply the browser profile or Steam credentials to translators. Preserve original
-exports. Models are user-selectable; an omitted model uses the installed CLI's
-default. List codes and readable labels with --list before running a job.
+exports. Models are user-selectable. Codex translations default explicitly to
+gpt-6.1-terra with medium effort, overriding global CLI model/effort settings.
+Use --reasoning-effort low or medium; do not inherit high effort for translations.
+Claude retains its installed CLI model default. List codes and readable labels
+with --list before running a job.
 Use localization-import-check against a fresh export before native import and
 --verify against another export afterward. Use localization-import-plan then import-localization in the browser JSON
 interface for reviewed native import; manual import remains an alternative. A translated
@@ -419,9 +422,16 @@ publication are unsupported. See docs/leaderboard-workflow.md and README.
 
 ## Event drafts and event localization
 
-Regular Update Community editors use event-attach/read/plan/save/url and
+Regular Update Community editors use event-open/attach/read/plan/fill/save/url and
 event-export-localization. Attach selects one existing
-app editor tab; use event_id if ambiguous. Open the new-event/type chooser manually.
+app editor tab; use event_id if ambiguous. event-open selects the reviewed
+A Game Update / Regular Update chooser in a new tab, reusing one unsaved editor
+when present. event-fill leaves verified text for manual continuation without
+Save. An explicit event_id opens a saved editor without changing its content.
+Visual editor transitions wait for mounting readiness. Keep the tab open after
+event-fill and save manually before another automated patch.
+Blank new editors may be dirty from native initialization;
+nonempty unsaved text remains protected. Other event types require manual setup.
 Only unpublished drafts are writable. Save uses reviewed native text setters and
 the native Save control, private backups, a persistent uncertainty guard and reload
 verification. It returns event_url read from Publish's readonly public URL field.
@@ -436,3 +446,31 @@ through native text setters, not the native file-import dialog. Inspect current
 state/backups before event-discard after uncertain operations; discard cannot undo
 creation or Save. Exact capture gaps and live-write acceptance limits are documented
 in docs/event-workflow.md. Private event content and evidence belong outside Git.
+
+
+## Base store and library artwork uploads
+
+Use graphical-assets for fresh English base artwork reads, graphical-asset-plan
+with explicit assets (slot, file, rules_confirmed), then graphical-asset-upload
+for requested replacements. Review the exact returned native rules against the
+source images before setting rules_confirmed true. Nine base slots and exact PNG
+dimensions are documented in README. Existing slots must be present; screenshots,
+localized artwork, overrides and deletion have no adapters here.
+
+The adapter selects base assets, prepares native previews, explicitly selects each
+type and English, then handles Graphical Asset Rules one checkbox per browser turn
+before Confirm and Upload. Native upload saves immediately. Do not add a store Save
+or publish. Every browser step verifies AppID, editor identity and Save destination.
+Private old images, source copies, response and full before/after state
+are preserved. Compare all slots, languages and screenshot settings after reload;
+verify downloaded image dimensions and RGB pixels. Steam converts capsules, hero
+and background to JPEG and removes source alpha; Library Logo remains PNG and
+requires separate transparency verification. Never loosen checks for unrelated
+content to pass a Save.
+
+A persistent graphical-assets-operation.json guards uncertain attempts. Read the
+current assets and backups first. graphical-assets-verify resumes read-only checks
+of an acknowledged upload from private source copies, without resubmitting.
+graphical-assets-discard clears only the guard and cannot undo uploaded images.
+No pending store/schema edits may exist. New artwork requires a fresh human
+Placement Tool review and completion report.

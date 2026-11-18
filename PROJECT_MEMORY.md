@@ -1,6 +1,22 @@
 # Project memory: Steamproject Update
 
-Updated: 2026-11-08. Read `AGENTS.md` and this file when resuming the project.
+Latest maintenance (2026-11-18): `event-open` accepts an optional saved event ID;
+`event-fill` waits for visual-editor readiness instead of a fixed rendering delay.
+Every graphical-asset step verifies AppID, page identity and Save destination.
+Codex translations explicitly default to `gpt-6.1-terra` with `medium` effort;
+`low` is also supported. Account-specific state and current browser ownership
+are recorded only in the private continuation note. Older entries below describe
+the acceptance state at their respective checkpoints.
+
+Event source recipes were refreshed on 2026-11-11 after reviewing native method
+changes. All six differences were minified identifier renames only; exact source
+checks remain enabled. The offline event fixture uses the updated visibility enum
+identifier. Authenticated event reads and the isolated headless fixture passed.
+Authorized live event localization import subsequently passed native draft Save,
+complete reload verification and comparison with a fresh export. No publication
+was performed. Private continuation notes contain the source and backup paths.
+
+Updated: 2026-11-18. Read `AGENTS.md` and this file when resuming the project.
 Use English exclusively in repository files, source code, comments, documentation,
 commit messages, and GitHub content. Account-specific translations belong in
 private storage outside the repository.
@@ -510,8 +526,9 @@ Community Regular Update editor methods and controls are in templates/store.toml
 Native text setters, explicit visibility locations, native draft Save, private
 backups/uncertainty guard and fresh-load verification are implemented. Successful
 Save returns the public URL from the Publish tab; publication remains prohibited.
-New-event type selection, artwork uploads, Workshop, scheduling and build-link
-changes remain manual. Published events cannot be written by this adapter.
+Artwork uploads, Workshop, scheduling and build-link changes remain manual.
+Published events cannot be written by this adapter. See the newer chooser and
+manual handoff update below for Regular Update creation.
 
 src/event_localization.rs adds translate-event-localization for native Language per
 row CSV and normalized event JSON, reusing sequential provider CLI jobs. Event
@@ -532,3 +549,109 @@ Event validation passed: 44 tests, strict Clippy, full headless/browser/native
 video fixtures, fake-provider CLI integration including CSV/resume, Cargo package
 list, formatting/whitespace and privacy/dash scans. Fresh native event read and
 public URL retrieval also passed after a read-only reload.
+
+
+## Base graphical artwork adapter (2026-11-17)
+
+`src/graphical_assets.rs/js` implements graphical-assets, graphical-asset-plan,
+graphical-asset-upload, graphical-assets-verify and graphical-assets-discard.
+Reviewed native sources, dimensions, category paths, selectors and confirmation
+rules are in templates/store.toml. Read selects the existing base asset set and
+requires all nine English store/library images. Upload replaces explicit slots
+through native previews, type/language selection, Graphical Asset Rules and
+Confirm and Upload. No temporary overrides, screenshot/localized writes or
+publication are implemented. Human Placement Tool review remains required.
+
+Private old-image/source backups and a persistent uncertainty guard precede
+submission. HTTP acknowledgement and native success redirect precede reload,
+full asset/screenshot comparison and downloaded-image verification. Steam's JPEG
+capsule/hero/background conversion drops source alpha; compare RGB with bounded
+reencoding error. Library Logo PNG alpha remains strictly checked. React rule
+checkboxes must be clicked in separate browser calls so parent state synchronizes.
+An initial blocked confirmation changed no artwork and was inspected before retry.
+An acknowledged upload whose local verification failed can be checked without
+resubmission using graphical-assets-verify and its private source copies.
+
+Authorized live replacement of eight store/library images passed native Save and
+fresh readback/download verification. The ninth header had been confirmed manually
+by the user and was verified separately and preserved. Account-specific files and
+backups stay in the private continuation note. No publication occurred. Earlier
+notes describing all graphical uploads as unsupported are superseded for these
+nine base slots; screenshots, localized artwork, overrides and deletion remain
+unsupported. See README for slot dimensions and recovery commands.
+
+
+## New event editor and manual text handoff (2026-11-18)
+
+`event-open` opens the reviewed A Game Update / Regular Update chooser and reuses
+one existing unsaved editor or chooser for the active app. No server record is
+allocated until Save. Exact page/AppID, label uniqueness and React handler source
+checks are in templates/store.toml and src/events_creation.js. Other categories
+remain unsupported. `event-fill` takes an event definition, preserves private
+before/request/filled/after snapshots, verifies model readback and leaves inputs
+unsaved for the user. It remounts the rich editor through the reviewed visual
+editor checkbox to avoid an old local document hiding or replacing the new body.
+An initialized blank new model can be dirty; validation permits this only when
+all four text fields in every language are explicitly empty. Nonempty unsaved
+text remains protected. Save manual handoff input manually before another patch.
+
+Six native source differences were reviewed as minified identifier renames only;
+exact checks remain enabled, and the offline visibility enum was updated.
+The requested live chooser/input flow passed four English field readbacks and
+visible rich-text body verification without Save or publication. The existing
+browser remains open for the user to continue. Private text and artifacts are
+referenced only in the private continuation note.
+
+
+Validation for the event chooser/input update: 49 unit tests, Clippy with warnings
+denied, the full isolated headless fixture suite, Cargo package list, formatting,
+whitespace and added-content privacy/ASCII-dash scans passed. No live Save was
+performed to test these changes. The older live utility remains open for manual
+continuation; save pending input manually before closing and restarting it with
+the new binary, because its old template schema cannot read the new recipe keys.
+
+
+## Translation model and effort defaults (2026-11-18)
+
+At the user's explicit request, Codex store and event translations now default to
+`gpt-6.1-terra` with `medium` reasoning effort. Both values are passed explicitly
+to the fresh CLI processes, overriding global CLI defaults. `--reasoning-effort`
+accepts `low` or `medium`; `--model` remains user-selectable. Claude retains its
+CLI model default and rejects this Codex-only effort option. Private job metadata
+records effort with a backward-compatible optional field and checks it on resume.
+Changing model/effort requires a fresh job rather than mixing language outputs.
+The offline provider integration checks the actual CLI arguments for Terra/medium
+and low, rejects high and mismatched resume settings, and preserves Claude support.
+The earlier statements that an omitted Codex translation model/effort inherits
+CLI defaults are superseded by this update. Global Codex configuration is unchanged.
+
+
+Validation for explicit translation defaults passed: 49 unit tests, strict
+Clippy, offline CLI integration for both providers and model/effort arguments,
+full isolated headless fixtures, package list, formatting, whitespace and private
+data/ASCII-dash scans. An authorized Terra/medium event translation job completed;
+native draft import and a fresh complete export comparison verified persistence.
+Exact content, corrections and evidence paths remain in the private continuation.
+
+
+## Maintenance completion (2026-11-18)
+
+`event-open` now accepts a saved event_id and opens or reuses its reviewed editor
+without refreshing unsaved input. Decimal-only identity checks reject route,
+query and fragment injection. Saved-editor navigation remains available for
+read-only recovery after an uncertain event Save; new-editor creation is blocked.
+`event-fill` now checks that the previous visual editor has unmounted and the
+new editor has mounted, replacing fixed 50 ms sleeps. The fixture holds rendering
+between mode changes to verify readiness detection and preservation of the body.
+
+Graphical-asset scripts now validate AppID, origin, editor item identity and the
+native form Save destination on every step. The fixture rejects changing AppID
+before submission and a foreign destination, with no upload request sent.
+Graphical recipe selectors, slot metadata and source keys are constrained against
+the embedded reviewed recipe. Native runtime function-source checks remain exact.
+
+Final checks passed: 51 unit tests, cargo clippy with warnings denied, complete
+isolated headless fixtures with native video, offline two-provider CLI integration,
+Cargo package list, formatting, whitespace and changed-file privacy/ASCII-dash
+scans. This maintenance used offline browser fixtures only; no authenticated
+Steam writes or model translation calls were made.

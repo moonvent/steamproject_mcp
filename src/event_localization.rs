@@ -281,6 +281,7 @@ mod tests {
             source: "english".into(),
             provider: "codex".into(),
             model: None,
+            reasoning_effort: None,
             targets: vec!["french".into()],
             completed: vec!["french".into()],
             overwrite: false,

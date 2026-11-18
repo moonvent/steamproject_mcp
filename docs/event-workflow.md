@@ -1,9 +1,11 @@
 # Event drafts and localization
 
 Regular Update events use the Steam Community editor, separately from the store
-page editor. The user opens or creates a Regular Update editor manually. The
-utility can attach to that existing tab without navigating away from manual work.
-It does not automate the dashboard's event-type chooser.
+page editor. `event-open` opens a new tab and selects A Game Update, then Regular
+Update through reviewed native choices. It reuses one existing unsaved editor or
+chooser for the active app and rejects ambiguity. Choosing the type initializes
+a local editor; only Save allocates a remote draft. `event-attach` selects an
+existing editor without navigating away from manual work.
 
 Start with the normal app audit, then send JSON requests:
 
@@ -20,6 +22,24 @@ native method sources must match. Unsupported editor types or changed sources
 are errors, never guessed alternatives. Reads include all known localized text,
 editable language codes, artwork references, tags, build link and visibility.
 Native model data is not a claim that the event is publicly accessible.
+
+For a new editor, use `{"command":"event-open"}` instead of `event-attach`.
+For a saved editor, use `{"command":"event-open","event_id":"EVENT_ID"}`
+with its actual ID. This opens the reviewed edit route in a new tab if needed,
+reuses one matching editor without refreshing unsaved input, and does not change
+the event. Only decimal IDs are accepted. Opening a saved editor remains available
+for read-only recovery after an uncertain Save; opening a new one is blocked.
+Use `event-fill` with the same definition format as `event-plan` to leave all
+requested fields ready for manual continuation. It creates private before/request/
+filled/after backups, checks model readback and remounts the visual editor so it
+shows the requested body. It does not Save, reload or allocate a remote draft.
+Mode transitions wait for the old visual editor to unmount and the new one to
+mount, rather than relying on a fixed rendering delay.
+The user must save this input manually before further automated patches. Leave
+the utility and tab open during this handoff; closing loses unsaved text.
+The native chooser can mark an empty new editor dirty. This state is accepted
+only when every language's four text fields is explicitly empty; existing dirty
+text remains protected.
 
 `event-plan` previews and `event-save` applies a definition:
 
@@ -83,6 +103,10 @@ Event length and BBCode checks apply to every translated language. A native CSV
 job additionally writes `translated.csv` for manual native import. No paid
 translation or browser write occurs with `--list`.
 
+Codex jobs explicitly default to `gpt-6.1-terra` and `medium` reasoning effort.
+Choose `--reasoning-effort low` or `medium`; global CLI model/effort settings do
+not select these defaults. Both settings are stored and checked on resume.
+
 For the normalized JSON workflow, use the returned private job directory:
 
 ```json
@@ -111,6 +135,12 @@ The offline fixture exercises reviewed text setters, language and artwork
 preservation, visibility, simulated native draft Save acknowledgement and public URL
 extraction. It rejects changed methods, wrong app/URL, unsupported states and
 publication. CLI integration tests use fake providers without model or Steam calls.
-Automatic live creation, Save/reload and translation application remain untested
-until specifically authorized future content changes. Do not create duplicate
-records or upload images merely to test the adapter.
+Draft Save/reload and translation application have passed authorized live
+acceptance. The first remote Save of a new event was performed manually; automated
+creation has offline fixture coverage. Do not create duplicate records or upload
+images merely to test the adapter.
+
+The reviewed chooser and text-only manual handoff were exercised with requested
+content. All four English fields and the visible rich-text body were checked,
+without Save or publication. Offline coverage also checks chooser identity,
+ambiguity, handler drift, wrong origin/AppID and stale visual-editor remounting.

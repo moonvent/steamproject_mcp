@@ -121,6 +121,12 @@ async fn authenticated_editor(driver: &WebDriver, app: u32) -> bool {
     };
     if url.scheme() == "https"
         && url.host_str() == Some("steamcommunity.com")
+        && url.path() == format!("/games/{app}/partnerevents/category/")
+    {
+        return crate::events::creation_identity(driver, app).await.is_ok();
+    }
+    if url.scheme() == "https"
+        && url.host_str() == Some("steamcommunity.com")
         && url
             .path()
             .starts_with(&format!("/games/{app}/partnerevents/edit/"))

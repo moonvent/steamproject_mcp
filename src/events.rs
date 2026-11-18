@@ -71,7 +71,21 @@ fn validate(d: &Definition, current: &Value) -> Result<()> {
         "Only unpublished drafts are supported"
     );
     ensure!(
-        current["dirty"] == false,
+        current["dirty"] == false
+            || (current["event_id"] == ""
+                && current["languages"].as_object().is_some_and(|languages| {
+                    !languages.is_empty()
+                        && languages.values().all(|text| {
+                            [
+                                "event_title",
+                                "event_subtitle",
+                                "event_summary",
+                                "event_body",
+                            ]
+                            .iter()
+                            .all(|key| text[*key] == "")
+                        })
+                })),
         "Save manual edits before planning an event patch"
     );
     for (code, t) in &d.languages {
@@ -112,6 +126,147 @@ pub async fn plan(driver: &WebDriver, app: u32, d: &Definition) -> Result<Value>
     Ok(
         json!({"app_id":app,"event_id":before["event_id"],"definition":d,"before":before,"saved":false,"publication_performed":false,"manual_actions":["Artwork upload and visual composition review remain manual","Publication is exclusively manual"]}),
     )
+}
+/// Fill native text controls for a manual handoff, without saving or navigating.
+pub async fn fill(driver: &WebDriver, app: u32, d: &Definition) -> Result<Value> {
+    let preview = plan(driver, app, d).await?;
+    let dir = crate::paths::config(app)?
+        .parent()
+        .unwrap()
+        .join("event-input-backups")
+        .join(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+                .to_string(),
+        );
+    crate::paths::private_dir(&dir)?;
+    write(&dir.join("before.json"), &preview["before"])?;
+    write(&dir.join("request.json"), &serde_json::to_value(d)?)?;
+    // Remount the visual editor after changing its model so it cannot retain a
+    // stale local document and overwrite the requested body during manual edits.
+    let toggle = run(driver, app, "plain-editor", Value::Null).await?;
+    wait_editor(driver, app, false).await?;
+    let expected = run(driver, app, "fill", serde_json::to_value(d)?).await?;
+    write(&dir.join("filled.json"), &expected)?;
+    if toggle["clicked"] == true {
+        run(driver, app, "visual-editor", Value::Null).await?;
+        wait_editor(driver, app, true).await?;
+    }
+    let after = read(driver, app).await?;
+    write(&dir.join("after.json"), &after)?;
+    ensure!(
+        expected == after,
+        "Event input readback mismatch; inspect private backups"
+    );
+    Ok(
+        json!({"filled":true,"verified_readback":true,"saved":false,"publication_performed":false,"backup":dir,"current":after}),
+    )
+}
+
+async fn wait_editor(driver: &WebDriver, app: u32, visual: bool) -> Result<()> {
+    for _ in 0..100 {
+        let state = run(driver, app, "editor-state", Value::Null).await?;
+        if state["visual"] == visual && state["ready"] == true {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    anyhow::bail!("Event text editor did not finish switching modes; inspect unsaved input")
+}
+
+async fn creation(driver: &WebDriver, app: u32, step: &str, mode: &str) -> Result<Value> {
+    Ok(driver
+        .execute(
+            include_str!("events_creation.js"),
+            vec![
+                serde_json::to_value(recipe()?)?,
+                json!(app),
+                json!(step),
+                json!(mode),
+            ],
+        )
+        .await?
+        .json()
+        .clone())
+}
+pub async fn creation_identity(driver: &WebDriver, app: u32) -> Result<()> {
+    creation(driver, app, "category", "identity").await?;
+    Ok(())
+}
+async fn wait_creation(driver: &WebDriver, app: u32, step: &str) -> Result<()> {
+    let mut error = None;
+    for _ in 0..100 {
+        match creation(driver, app, step, "identity").await {
+            Ok(_) => return Ok(()),
+            Err(e) => error = Some(e),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    Err(error.context("Event chooser did not load")?)
+}
+fn editor_path(p: &crate::templates::Events, app: u32, event_id: Option<&str>) -> Result<String> {
+    let id = event_id.unwrap_or_default();
+    ensure!(
+        id.bytes().all(|b| b.is_ascii_digit()),
+        "Event ID must contain only decimal digits"
+    );
+    Ok(format!("{}{id}", p.path.replace("{app}", &app.to_string())))
+}
+
+/// Open a saved editor or the reviewed new-event chooser without saving.
+pub async fn open(driver: &WebDriver, app: u32, event_id: Option<&str>) -> Result<Value> {
+    let p = recipe()?;
+    let editor = editor_path(&p, app, event_id)?;
+    let saved = event_id.is_some_and(|id| !id.is_empty());
+    let category = p
+        .creation_steps
+        .get("category")
+        .context("Missing reviewed event chooser")?
+        .path
+        .replace("{app}", &app.to_string());
+    let original = driver.window().await?;
+    let mut found = Vec::new();
+    for handle in driver.windows().await? {
+        driver.switch_to_window(handle.clone()).await?;
+        let url = driver.current_url().await?;
+        if url.origin().ascii_serialization() == p.origin
+            && (url.path() == editor || (!saved && url.path() == category))
+        {
+            found.push(handle);
+        }
+    }
+    driver.switch_to_window(original).await?;
+    ensure!(
+        found.len() <= 1,
+        "Multiple matching event editors or choosers; select one manually"
+    );
+    if let Some(handle) = found.pop() {
+        driver.switch_to_window(handle).await?;
+        if driver.current_url().await?.path() == editor {
+            return read(driver, app).await;
+        }
+    } else {
+        let handle = driver.new_tab().await?;
+        driver.switch_to_window(handle).await?;
+        driver.goto(format!("{}{editor}", p.origin)).await?;
+    }
+    if !saved {
+        wait_creation(driver, app, "category").await?;
+        crate::recording::checkpoint(driver, app, "event-chooser-before").await?;
+        creation(driver, app, "category", "select").await?;
+        wait_creation(driver, app, "type").await?;
+        creation(driver, app, "type", "select").await?;
+    }
+    let mut error = None;
+    for _ in 0..100 {
+        match read(driver, app).await {
+            Ok(v) => return Ok(v),
+            Err(e) => error = Some(e),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    Err(error.context("New event editor did not load")?)
 }
 async fn public_url(driver: &WebDriver, app: u32) -> Result<Value> {
     let before = run(driver, app, "read", Value::Null).await?;
@@ -383,7 +538,49 @@ pub async fn smoke(driver: &WebDriver) -> Result<()> {
         }),
     };
     validate(&d, &before)?;
+    driver
+        .execute("window.holdEventEditorRender=true", vec![])
+        .await?;
+    let toggle = run_test(driver, &p, "plain-editor", Value::Null).await?;
+    ensure!(toggle["clicked"] == true, "Visual editor was not remounted");
+    ensure!(
+        run_test(driver, &p, "editor-state", Value::Null).await?["ready"] == false,
+        "Editor reported ready before the old document unmounted"
+    );
+    driver
+        .execute("window.flushEventEditorRender()", vec![])
+        .await?;
+    ensure!(
+        run_test(driver, &p, "editor-state", Value::Null).await?["ready"] == true,
+        "Plain editor did not become ready"
+    );
     let expected = run_test(driver, &p, "fill", serde_json::to_value(&d)?).await?;
+    run_test(driver, &p, "visual-editor", Value::Null).await?;
+    ensure!(
+        run_test(driver, &p, "editor-state", Value::Null).await?["ready"] == false,
+        "Editor reported ready before the new document mounted"
+    );
+    driver
+        .execute(
+            "window.flushEventEditorRender();window.holdEventEditorRender=false",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        run_test(driver, &p, "editor-state", Value::Null).await?["ready"] == true,
+        "Visual editor did not become ready"
+    );
+    ensure!(
+        driver
+            .execute(
+                "return document.querySelector('.ProseMirror').textContent",
+                vec![]
+            )
+            .await?
+            .json()
+            == &json!(d.languages["english"].event_body),
+        "Visual editor retained its old document"
+    );
     ensure!(
         expected["languages"]["french"] == before["languages"]["french"]
             && expected["artwork"] == before["artwork"]
@@ -533,11 +730,112 @@ pub async fn smoke(driver: &WebDriver) -> Result<()> {
         run_test(driver, &p, "read", Value::Null).await.is_err(),
         "Wrong origin accepted"
     );
+    creation_fixture(driver, &p).await?;
+    Ok(())
+}
+async fn creation_fixture(driver: &WebDriver, p: &crate::templates::Events) -> Result<()> {
+    driver
+        .execute(
+            include_str!("events_creation_fixture.js"),
+            vec![serde_json::to_value(p)?],
+        )
+        .await?;
+    async fn step(
+        driver: &WebDriver,
+        p: &crate::templates::Events,
+        name: &str,
+        mode: &str,
+        app: u32,
+    ) -> Result<Value> {
+        Ok(driver
+            .execute(
+                include_str!("events_creation.js"),
+                vec![
+                    serde_json::to_value(p)?,
+                    json!(app),
+                    json!(name),
+                    json!(mode),
+                ],
+            )
+            .await?
+            .json()
+            .clone())
+    }
+    step(driver, p, "category", "identity", 42).await?;
+    ensure!(
+        driver
+            .execute("return eventCreationCategoryCalls", vec![])
+            .await?
+            .json()
+            == &json!(0),
+        "Identity read clicked a category"
+    );
+    step(driver, p, "category", "select", 42).await?;
+    step(driver, p, "type", "select", 42).await?;
+    ensure!(driver.execute("return eventCreationCategoryCalls===1&&eventCreationType===13&&eventSaveCalls===0&&eventPublishCalls===0",vec![]).await?.json() == &json!(true), "Event chooser performed an unexpected action");
+    ensure!(
+        step(driver, p, "category", "select", 99).await.is_err(),
+        "Wrong chooser AppID accepted"
+    );
+    driver
+        .execute(
+            "document.querySelector('.EventCategory').__reactPropsFixture.onClick=()=>{}",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        step(driver, p, "category", "select", 42).await.is_err(),
+        "Changed chooser handler accepted"
+    );
+    driver
+        .execute(
+            include_str!("events_creation_fixture.js"),
+            vec![serde_json::to_value(p)?],
+        )
+        .await?;
+    driver
+        .execute(
+            "document.body.append(document.querySelector('.EventCategory').cloneNode(true))",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        step(driver, p, "category", "select", 42).await.is_err(),
+        "Ambiguous category accepted"
+    );
+    driver
+        .execute("window.__eventCreationFixture=false", vec![])
+        .await?;
+    ensure!(
+        step(driver, p, "category", "select", 42).await.is_err(),
+        "Wrong chooser origin accepted"
+    );
     Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn saved_editor_ids_cannot_change_the_reviewed_route() {
+        let p = recipe().unwrap();
+        assert_eq!(
+            editor_path(&p, 42, None).unwrap(),
+            "/games/42/partnerevents/edit/"
+        );
+        assert_eq!(
+            editor_path(&p, 42, Some("123")).unwrap(),
+            "/games/42/partnerevents/edit/123"
+        );
+        for id in [
+            "../publish",
+            "123?tab=publish",
+            "123#fragment",
+            "１２３",
+            " 123",
+        ] {
+            assert!(editor_path(&p, 42, Some(id)).is_err(), "Accepted {id}");
+        }
+    }
     #[test]
     fn rejects_truncated_or_unrelated_saved_state() {
         let d = json!({"app_id":42,"event_id":"123","event_type":13,"dirty":false,"languages":{"english":{"event_title":"Title"}},"jsondata":{"artwork":"preserve"},"visibility":{},"tags":[],"build_id":0,"build_branch":"","hidden":true,"published":false,"unlisted":false});
@@ -561,5 +859,27 @@ mod tests {
             ))
             .is_err()
         );
+    }
+    #[test]
+    fn accepts_blank_new_editor_dirty_from_type_choice_only() {
+        let d = Definition {
+            languages: BTreeMap::from([(
+                "english".into(),
+                Text {
+                    event_title: "Title".into(),
+                    event_subtitle: String::new(),
+                    event_summary: String::new(),
+                    event_body: "[p]Body[/p]".into(),
+                },
+            )]),
+            visibility: None,
+        };
+        let mut current = json!({"hidden":true,"published":false,"unlisted":false,"event_id":"","dirty":true,"available_languages":["english"],"languages":{"english":{"event_title":"","event_subtitle":"","event_summary":"","event_body":""}}});
+        assert!(validate(&d, &current).is_ok());
+        current["languages"]["english"]["event_body"] = json!("Manual text");
+        assert!(validate(&d, &current).is_err());
+        current["languages"]["english"]["event_body"] = json!("");
+        current["event_id"] = json!("123");
+        assert!(validate(&d, &current).is_err());
     }
 }

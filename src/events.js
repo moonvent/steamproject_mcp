@@ -36,6 +36,20 @@ function state() {
         publication_performed:false};
 }
 if (mode==='read') return state();
+if (mode==='plain-editor' || mode==='visual-editor' || mode==='editor-state') {
+    const toggles=[...document.querySelectorAll(p.visual_toggle)].filter(e=>e.getClientRects().length && e.parentElement.textContent.trim()===p.visual_toggle_label);
+    if(toggles.length!==1 || toggles[0].type!=='checkbox' || toggles[0].disabled) fail('Changed visual editor toggle');
+    const e=toggles[0], keys=Object.keys(e).filter(key=>key.startsWith('__reactProps'));
+    if(keys.length!==1 || typeof e[keys[0]].onChange!=='function' || e[keys[0]].onChange.toString()!==p.visual_toggle_handler) fail('Changed visual editor toggle handler');
+    if(mode==='editor-state') {
+        const editors=[...document.querySelectorAll(p.visual_editor)].filter(editor=>editor.getClientRects().length);
+        if(editors.length>1)fail('Ambiguous visual event editor');
+        return {visual:e.checked,ready:e.checked?editors.length===1:editors.length===0};
+    }
+    const desired=mode==='visual-editor', clicked=e.checked!==desired;
+    if(clicked)e.click();
+    return {visual:desired,clicked};
+}
 function tab(name) {
     const es=[...document.querySelectorAll(p.tabs)].filter(e=>e.textContent.replace(/^(Complete|Incomplete) \d+\/\d+/,'')===name);
     if(es.length!==1||es[0].getAttribute('role')!=='button') fail('Ambiguous event tab: '+name);
