@@ -59,7 +59,7 @@ Title, subtitle and summary limits are 80, 120 and 180 UTF-16 units. Body uses
 native event BBCode. ASCII hyphen-minus punctuation applies to new text. A new
 event requires English title and body. Native text setters update the React model;
 the unique native Save button creates or saves the draft. Only hidden, unpublished
-Regular Update drafts may be written. Editing a published event is unsupported.
+Regular Update or Game Release (type 10, saved only) drafts may be written. Editing a published event is unsupported.
 
 Private before/request/filled/acknowledgement/after files precede and document
 writes. A persistent `event-operation.json` guard blocks retries after uncertain

@@ -1,8 +1,46 @@
-# Steamproject Update
+# steamproject_mcp
 
 Rust CLI for auditing and editing Steamworks store drafts, gameplay stats and
-achievements through your own browser session. Includes an interactive terminal and a JSON-lines interface for coding
-agents. No Steam password or partner API key is needed by the program.
+achievements through your own browser session. Includes a local MCP server over
+stdio, an interactive terminal and a JSON-lines interface for coding agents.
+No Steam password or partner API key is needed by the program.
+
+The project and binary are named `steamproject_mcp`. The `mcp` subcommand uses
+the official Rust SDK `rmcp` and reuses the reviewed browser adapters.
+The private storage directory remains `steamproject-update` for compatibility
+with existing configurations, browser profiles and backups.
+
+## MCP connection
+
+Build once with `cargo build`, install a matching ChromeDriver, then configure
+your MCP client's stdio server with an absolute path to `run.sh`:
+
+```json
+{
+  "mcpServers": {
+    "steamproject": {
+      "command": "/ABSOLUTE/PATH/TO/steamproject_mcp/run.sh",
+      "args": ["mcp", "--app", "YOUR_APP_ID", "--video"]
+    }
+  }
+}
+```
+
+Replace `YOUR_APP_ID` with your numeric AppID in your private client configuration.
+Omit `--app` to use the private active app. Do not open another utility against the
+same browser profile. Discovery needs no Chrome session; the first `audit` tool
+call opens Chrome. Sign in manually and open Edit Store Page, then retry `audit`
+if necessary. All other tools require a successful audit first.
+
+The initial MCP interface provides 18 named tools for audits, fields, source text,
+stats/achievements, local plans, draft edits/Saves and read-only technical diffs.
+Calls run sequentially in one browser session. Logs go to stderr; stdout contains
+only MCP messages. Backups, AppID/language and template checks, native Save
+acknowledgement, reload verification and the publication prohibition remain in
+the existing adapters. No publication tool is exposed.
+
+See [MCP workflow](docs/mcp-workflow.md) for all arguments, result formats,
+cancellation behavior, direct binary startup and offline integration checks.
 
 ## Open and run the project (Linux x86_64)
 
@@ -12,12 +50,12 @@ Python 3. You need a Steamworks account with access to the app you want to edit.
 Clone the repository and enter its directory:
 
 ```bash
-git clone git@github.com:moonvent/steamworks_upload.git
-cd steamworks_upload
+git clone git@github.com:moonvent/steamproject_mcp.git
+cd steamproject_mcp
 ```
 
 SSH cloning requires an SSH key registered with GitHub. Alternatively, use HTTPS:
-`git clone https://github.com/moonvent/steamworks_upload.git`.
+`git clone https://github.com/moonvent/steamproject_mcp.git`.
 
 Open this directory in your editor or continue in the terminal. Install a matching
 ChromeDriver and start the utility, replacing `YOUR_APP_ID` with your numeric AppID:
@@ -50,7 +88,7 @@ so you may remain signed in on later runs. Use `quit` to close the utility sessi
 ### Resume work and download localization
 
 ```bash
-cd steamworks_upload
+cd steamproject_mcp
 ./run.sh --app YOUR_APP_ID
 ```
 
@@ -446,7 +484,7 @@ Codex translations default explicitly to `gpt-6.1-terra` with reasoning effort
 `medium`, independent of global CLI model/effort settings. Use
 `--reasoning-effort low` for the faster option; this translation interface accepts
 `low` or `medium`. `--model` overrides the model. Claude retains its CLI model
-default and does not accept `--reasoning-effort`. Model and effort are recorded
+and effort defaults unless `--model` / `--reasoning-effort` (passed as `--effort`) are given. Model and effort are recorded
 in each private job and must match when resuming. Existing CLI sign-in
 is required; no provider credentials are stored by this utility. Each fresh agent
 process receives source text and exactly one target language. Processes run

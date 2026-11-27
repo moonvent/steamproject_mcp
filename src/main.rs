@@ -8,6 +8,7 @@ mod graphical_assets;
 mod leaderboards;
 mod localization;
 mod localization_import;
+mod mcp;
 mod paths;
 mod pending_diff;
 mod recording;
@@ -54,6 +55,8 @@ enum Command {
     TranslateEventLocalization(event_localization::EventTranslate),
     LocalizationImportCheck(localization::ImportCheck),
     Check,
+    /// Serve MCP tools over stdio. Browser access starts on the first audit call.
+    Mcp(mcp::Options),
     Open {
         #[arg(long, default_value = "http://127.0.0.1:9515")]
         webdriver: String,
@@ -335,6 +338,14 @@ async fn run() -> Result<()> {
         }
         Command::Paths => {}
         Command::ValidateAchievementIcon { .. } => unreachable!(),
+        Command::Mcp(options) => {
+            mcp::run(
+                options,
+                config_path.context("Missing config path")?,
+                config.context("Missing config")?,
+            )
+            .await?;
+        }
         Command::Open {
             webdriver,
             profile,
@@ -342,19 +353,7 @@ async fn run() -> Result<()> {
             video,
             json: json_mode,
         } => {
-            let profile = profile.unwrap_or(paths::root()?.join("browser-profile"));
-            paths::private_dir(&profile)?;
-            let mut caps = DesiredCapabilities::chrome();
-            caps.add_arg(&format!(
-                "--user-data-dir={}",
-                std::fs::canonicalize(profile)?.display()
-            ))?;
-            if headless {
-                caps.add_arg("--headless=new")?;
-            }
-            let driver = WebDriver::new(&webdriver, caps)
-                .await
-                .context("Cannot connect to ChromeDriver; use ./run.sh")?;
+            let driver = open_driver(&webdriver, profile, headless).await?;
             let capture_dir = recording::init(video)?;
             eprintln!("Private recording: {}", capture_dir.display());
             let result=async{
@@ -374,20 +373,7 @@ async fn run() -> Result<()> {
                     let parsed=parse_request(&line,json_mode);
                     let request=match parsed{Ok(r)=>r,Err(e)=>{respond(json_mode,Err(e));continue;}};
                     if matches!(request,Request::Quit){respond(json_mode,Ok(json!({"closed":true})));break;}
-                    let action=serde_json::to_value(&request)?["command"].as_str().unwrap_or("operation").to_string();
-                    recording::event("operation.begin",json!({"command":action}))?;
-                    recording::checkpoint(&driver,config.app_id,&format!("{action}-before")).await?;
-                    let capture=recording::start_video(&driver,config.app_id,&action).await?;
-                    let current=store::load(&config_path);
-                    let result=match current{
-                        Ok(current) if current.app_id==config.app_id=>handle(&driver,&config_path,&current,request,&mut pending).await,
-                        Ok(_)=>Err(anyhow::anyhow!("AppID changed; restart the browser for another app")),
-                        Err(e)=>Err(e),
-                    };
-                    if let Err(error)=recording::stop_video(&driver,capture).await{recording::event("video.error",json!({"error":error.to_string()}))?;eprintln!("Video could not be finalized: {error}");}
-                    let phase=if result.is_ok(){"after"}else{"error"};
-                    recording::event("operation.end",json!({"command":action,"ok":result.is_ok(),"error":result.as_ref().err().map(|e|format!("{e:#}"))}))?;
-                    recording::checkpoint(&driver,config.app_id,&format!("{action}-{phase}")).await?;
+                    let result=execute_recorded(&driver,&config_path,config.app_id,request,&mut pending).await;
                     respond(json_mode,result);
                 }
                 Ok(())
@@ -398,6 +384,61 @@ async fn run() -> Result<()> {
         }
     }
     Ok(())
+}
+async fn open_driver(
+    webdriver: &str,
+    profile: Option<PathBuf>,
+    headless: bool,
+) -> Result<WebDriver> {
+    let profile = profile.unwrap_or(paths::root()?.join("browser-profile"));
+    paths::private_dir(&profile)?;
+    let mut caps = DesiredCapabilities::chrome();
+    caps.add_arg(&format!(
+        "--user-data-dir={}",
+        std::fs::canonicalize(profile)?.display()
+    ))?;
+    if headless {
+        caps.add_arg("--headless=new")?;
+    }
+    WebDriver::new(webdriver, caps)
+        .await
+        .context("Cannot connect to ChromeDriver; use ./run.sh")
+}
+
+async fn execute_recorded(
+    driver: &WebDriver,
+    path: &Path,
+    app: u32,
+    request: Request,
+    pending: &mut Pending,
+) -> Result<Value> {
+    let action = serde_json::to_value(&request)?["command"]
+        .as_str()
+        .context("Request has no command")?
+        .to_string();
+    recording::event("operation.begin", json!({"command":action}))?;
+    recording::checkpoint(driver, app, &format!("{action}-before")).await?;
+    let capture = recording::start_video(driver, app, &action).await?;
+    let result = match store::load(path) {
+        Ok(current) if current.app_id == app => {
+            handle(driver, path, &current, request, pending).await
+        }
+        Ok(_) => Err(anyhow::anyhow!(
+            "AppID changed; restart the browser for another app"
+        )),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = recording::stop_video(driver, capture).await {
+        recording::event("video.error", json!({"error":error.to_string()}))?;
+        eprintln!("Video could not be finalized: {error}");
+    }
+    let phase = if result.is_ok() { "after" } else { "error" };
+    recording::event(
+        "operation.end",
+        json!({"command":action,"ok":result.is_ok(),"error":result.as_ref().err().map(|e|format!("{e:#}"))}),
+    )?;
+    recording::checkpoint(driver, app, &format!("{action}-{phase}")).await?;
+    result
 }
 fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
     let line = line.trim();

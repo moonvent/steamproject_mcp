@@ -10,6 +10,7 @@ if [[ "${1:-}" == check || "${1:-}" == init || "${1:-}" == paths || "${1:-}" == 
 fi
 if [[ "${1:-}" == --help ]]; then
     echo './run.sh --app APP_ID [--json]  # opens Steamworks with private session storage'
+    echo './run.sh mcp --app APP_ID       # local MCP server over stdio'
     echo './run.sh --headless            # offline browser/adapter check'
     echo './run.sh paths                 # private data locations'
     echo './tools/install_driver.sh      # installs matching ChromeDriver'
@@ -29,4 +30,9 @@ for ((attempt=0; attempt<100; attempt++)); do
     sleep 0.1
 done
 [[ -n "$PORT" ]] || { echo 'ChromeDriver startup timed out.' >&2; exit 1; }
-cargo run -- open --webdriver "http://127.0.0.1:$PORT" "$@"
+MODE=open
+if [[ "${1:-}" == mcp ]]; then
+    MODE=mcp
+    shift
+fi
+cargo run -- "$MODE" --webdriver "http://127.0.0.1:$PORT" "$@"

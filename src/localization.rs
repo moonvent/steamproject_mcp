@@ -20,7 +20,8 @@ pub struct Translate {
     /// Model ID. Codex defaults to gpt-6.1-terra; Claude uses its CLI default.
     #[arg(long)]
     pub model: Option<String>,
-    /// Codex translation effort, independent of global CLI settings (default: medium).
+    /// Translation effort, independent of global CLI settings (Codex default: medium;
+    /// Claude: its CLI default unless given).
     #[arg(long, value_parser = ["low", "medium"])]
     pub reasoning_effort: Option<String>,
     #[arg(long, default_value = "english")]
@@ -287,10 +288,6 @@ pub async fn translate(app: u32, options: Translate) -> Result<Value> {
         completed: Vec::new(),
         overwrite: options.overwrite,
     };
-    ensure!(
-        job.provider == "codex" || job.reasoning_effort.is_none(),
-        "--reasoning-effort is supported only for Codex translations"
-    );
     if options.resume.is_some() {
         let saved: Job = serde_json::from_slice(&std::fs::read(dir.join("job.json"))?)?;
         ensure!(
@@ -390,9 +387,13 @@ pub async fn translate(app: u32, options: Translate) -> Result<Value> {
                 command.arg("--model").arg(model);
             }
             if let Some(effort) = &job.reasoning_effort {
-                command
-                    .arg("--config")
-                    .arg(format!("model_reasoning_effort={effort:?}"));
+                if job.provider == "codex" {
+                    command
+                        .arg("--config")
+                        .arg(format!("model_reasoning_effort={effort:?}"));
+                } else {
+                    command.arg("--effort").arg(effort);
+                }
             }
             let stdout = std::fs::File::create(dir.join(format!("{code}.stdout.log")))?;
             command.stdout(Stdio::from(stdout));
@@ -428,6 +429,16 @@ pub async fn translate(app: u32, options: Translate) -> Result<Value> {
                 let envelope: Value = serde_json::from_slice(&std::fs::read(
                     dir.join(format!("{code}.stdout.log")),
                 )?)?;
+                // with `verbose` on in the user's settings the CLI prints every message
+                // as a list; the answer is its last `result` entry
+                let envelope = match envelope {
+                    Value::Array(messages) => messages
+                        .into_iter()
+                        .rev()
+                        .find(|m| m["type"] == "result")
+                        .context("No Claude result message")?,
+                    other => other,
+                };
                 ensure!(envelope["is_error"] != true, "Claude reported an error");
                 if envelope["structured_output"].is_object() {
                     envelope["structured_output"].clone()

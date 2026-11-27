@@ -10,7 +10,7 @@ if (document.querySelector('input[type=password]')) fail('Authentication require
 const s = window.g_PartnerEventEditStore;
 if (!s || typeof s.GetEditModel !== 'function') fail('Event editor not loaded');
 const m = s.GetEditModel();
-if (!m || m.GetAppID() !== app || m.GetEventType() !== p.event_type) fail('Expected active app Regular Update editor');
+if (!m || m.GetAppID() !== app || !p.editable_event_types.includes(m.GetEventType())) fail('Expected active app Regular Update or Game Release editor');
 if (!fixture && location.pathname.slice(prefix.length) !== m.GetGID()) fail('Event ID mismatch');
 for (const [key,source] of Object.entries(p.sources)) {
     const [owner,name]=key.split('.');

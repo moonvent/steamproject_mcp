@@ -7,7 +7,7 @@ use thirtyfour::{components::SelectElement, prelude::*};
 mod icons;
 pub use icons::upload_icon;
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Stat {
     pub api_name: String,
@@ -27,14 +27,14 @@ pub struct Stat {
     pub max_change: Option<f64>,
     pub window: Option<f64>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Progress {
     pub stat: String,
     pub min: f64,
     pub max: f64,
 }
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Achievement {
     pub api_name: String,

@@ -1,4 +1,8 @@
-# Project memory: Steamproject Update
+# Project memory: steamproject_mcp
+
+Latest maintenance (2026-11-27): MCP stdio is implemented with official `rmcp`.
+See `docs/mcp-workflow.md` for the 18 core tools, connection configuration, result
+formats and acceptance limits. JSON Lines remains available for all adapters.
 
 Latest maintenance (2026-11-18): `event-open` accepts an optional saved event ID;
 `event-fill` waits for visual-editor readiness instead of a fixed rendering delay.
@@ -16,7 +20,7 @@ Authorized live event localization import subsequently passed native draft Save,
 complete reload verification and comparison with a fresh export. No publication
 was performed. Private continuation notes contain the source and backup paths.
 
-Updated: 2026-11-18. Read `AGENTS.md` and this file when resuming the project.
+Updated: 2026-11-27. Read `AGENTS.md` and this file when resuming the project.
 Use English exclusively in repository files, source code, comments, documentation,
 commit messages, and GitHub content. Account-specific translations belong in
 private storage outside the repository.
@@ -53,11 +57,11 @@ partner account, game, or workstation.
 
 ## Current state
 
-Rust CLI version 0.3.0, with interactive and JSON Lines interfaces; no GUI.
+Rust CLI version 0.3.0, with MCP stdio, interactive and JSON Lines interfaces; no GUI.
 MIT licensed, with an explicit Cargo package allowlist.
 
-GitHub: `https://github.com/moonvent/steamworks_upload`, branch `main`.
-Remote `origin`: `git@github.com:moonvent/steamworks_upload.git`.
+GitHub: `https://github.com/moonvent/steamproject_mcp`, branch `main`.
+Remote `origin`: `git@github.com:moonvent/steamproject_mcp.git`.
 The initial GitHub MIT-license commit was merged into local history without
 rewriting it. Historical files were checked for private data before pushing.
 The project has not been published to crates.io.
@@ -89,6 +93,8 @@ transition delay rather than schema drift.
 ## Code map
 
 - `src/main.rs`: CLI, JSON protocol, pending changes.
+- `src/mcp.rs`: official rmcp stdio server, typed tool schemas and serialized
+  browser worker. Reuses main.rs recording/dispatcher and existing adapters.
 - `src/templates.rs`, `templates/store.toml`: recipe loading and validation.
 - `src/browser.rs`: tabs, audits, fields, Save, explicit file selection, exports.
 - `src/audit.js`: tab state extraction excluding passwords and hidden fields.
@@ -655,3 +661,82 @@ isolated headless fixtures with native video, offline two-provider CLI integrati
 Cargo package list, formatting, whitespace and changed-file privacy/ASCII-dash
 scans. This maintenance used offline browser fixtures only; no authenticated
 Steam writes or model translation calls were made.
+
+
+## Project rename (2026-11-27)
+
+The project and Cargo binary are now named `steamproject_mcp`. The GitHub
+repository was renamed to `moonvent/steamproject_mcp` and origin was updated.
+The checkout directory is unchanged.
+Private storage remains `steamproject-update`; `STEAMPROJECT_HOME` and
+`STEAMPROJECT_TEMPLATES` retain their names. Existing profiles, configuration,
+backups and exports require no migration. Historical package paths in earlier
+maintenance entries refer to the former binary name.
+
+The agent interface still uses JSON Lines. MCP support is not implemented by
+this rename. A future local MCP server can expose typed tools through stdio,
+serialize access to one browser session and reuse the existing reviewed adapters
+without weakening draft Save, privacy or publication restrictions.
+
+Rename validation passed: 51 unit tests, strict Clippy, isolated headless browser
+fixtures, offline localization CLI integration, Cargo package list, formatting
+and diff checks. The default ChromeDriver was older than Chrome; the successful
+fixture run used a matching driver in a separate private validation root.
+Preexisting working changes were preserved. Source changes remain uncommitted
+and unpushed; the GitHub repository rename itself is complete.
+
+## MCP stdio implementation (2026-11-27)
+
+The `mcp` subcommand now uses official `rmcp` 3.12 with the stdio transport.
+`./run.sh mcp --app APP_ID --video` manages a local ChromeDriver; the compiled
+binary can use an independently managed driver with `--webdriver`. Global app
+and config selection retains its existing semantics. Stdout is protocol-only;
+diagnostics stay on stderr. Connection examples and complete tool/result contracts
+are in `docs/mcp-workflow.md` and README.
+
+The initial 18 tools are audit, fields, get, stats, achievements, set, save,
+discard, read, pull, plan, fill, stat-plan, achievement-plan, schema-save,
+schema-discard, store-open and pending-diff. Definitions reuse the existing Rust
+types with generated JSON schemas; every tool has a description, strict arguments,
+output schema and annotations. Results preserve the adapter's full JSON inside
+`{ok:true,result:...}`, mirrored as structured content and a text block. Tool
+failures use isError with `{ok:false,error:...}`; unknown tools are protocol errors.
+Other adapters remain available through JSON Lines. No arbitrary command, selector,
+script, deletion or publication tool is exposed.
+
+Discovery initializes private configuration/journaling but does not open Chrome.
+The first audit lazily opens the browser. A successful audit gates other tools;
+manual sign-in and store-editor opening may be needed before retrying it. One
+bounded queue/worker owns the driver and pending edits. Cancelled queued calls
+can be skipped, while in-flight operations complete before another operation or
+browser cleanup. Disconnect rejects queued work, finishes active work and closes
+the owned browser. It never automatically saves or rolls back pending changes.
+Await dependent calls in the client; parallel submission order is not a workflow
+ordering guarantee. Inspect drafts/backups after a lost mutation response.
+
+MCP and JSON now share `execute_recorded` and `open_driver` in main.rs, while
+`handle` remains the common adapter dispatcher. Existing private backups, AppID,
+language, recipe and destination checks, failure guards, native acknowledgement,
+reload verification and publication prohibition remain in those adapters. The
+JSON Lines ready event and interactive interface retain their existing behavior.
+
+Validation passed: 55 unit tests (including official SDK client negotiation,
+discovery, dispatch, strict inputs, errors, audit gating, cancellation, ordering
+and shutdown), strict Clippy, actual-binary stdio subprocess integration, existing
+offline localization CLI integration, complete isolated headless browser fixtures
+with native video, formatting and Cargo package list. The stdio subprocess uses
+synthetic private state and a refused WebDriver endpoint; it never opens Chrome
+or contacts Steam. Browser fixtures use a separate private validation root with
+a matching driver, preserving the authenticated profile. Live MCP Save acceptance
+remains for a specifically authorized future content change. No authenticated
+browser operations, live writes or publication were used to test MCP. Preexisting
+working changes remain preserved; no commit or push was performed.
+
+## Repository delivery (2026-11-27)
+
+The user requested a commit and push for testing. This delivery includes the MCP
+stdio implementation, the project/package rename, and the previously validated
+Game Release draft editing and Claude translation effort/output compatibility
+changes. The complete working tree passed the checks recorded above. Private
+continuation notes, browser state and test artifacts remain outside Git. See Git
+history for the delivery commit; preserve remote history and use a normal push.

@@ -1,4 +1,4 @@
-# Working on Steamproject Update
+# Working on steamproject_mcp
 
 Use English exclusively in repository files, code, comments, documentation, commit
 messages, and GitHub content. Keep account-specific localized store text in private
@@ -12,8 +12,12 @@ Never put real app IDs, store text, account names, cookies, passwords, profiles,
 reports or session identifiers into examples, source code or fixtures.
 Private state belongs under `paths::root()` (`STEAMPROJECT_HOME` overrides it).
 
-The supported agent interface is `./run.sh --app APP_ID --json`: send one JSON
-request per line. Start with `audit`, then `fields`/`get`; use stable field
+The supported agent interfaces are `./run.sh --app APP_ID --json` (one JSON
+request per line) and `./run.sh mcp --app APP_ID` (MCP stdio via rmcp).
+MCP exposes the initial core tools documented in `docs/mcp-workflow.md`; other
+adapters remain available through JSON Lines. MCP serializes calls in one browser
+and requires a successful `audit` before other tools. Logs must stay on stderr.
+Start with `audit`, then `fields`/`get`; use stable field
 references returned by `fields`. `set` fills a field, `save` saves a draft.
 Complex React widgets and asset uploads may need dedicated adapters; report
 unsupported controls instead of claiming they were updated. Never infer gameplay
@@ -80,7 +84,7 @@ native Chrome capture (`--video`). Never capture login or Steam Guard pages.
 
 ## Implementation notes
 
-- Repository: `https://github.com/moonvent/steamworks_upload`, branch `main`.
+- Repository: `https://github.com/moonvent/steamproject_mcp`, branch `main`.
   Preserve existing remote history; no force-push is needed for routine updates.
 - `src/store.rs` compares descriptions with LF/CRLF equivalence because Steam
   normalizes line endings on Save. Raw snapshot/backup content is preserved, and
@@ -388,7 +392,8 @@ supply the browser profile or Steam credentials to translators. Preserve origina
 exports. Models are user-selectable. Codex translations default explicitly to
 gpt-6.1-terra with medium effort, overriding global CLI model/effort settings.
 Use --reasoning-effort low or medium; do not inherit high effort for translations.
-Claude retains its installed CLI model default. List codes and readable labels
+Claude retains its installed CLI model and effort defaults unless --model and
+--reasoning-effort (passed to it as --effort) are given. List codes and readable labels
 with --list before running a job.
 Use localization-import-check against a fresh export before native import and
 --verify against another export afterward. Use localization-import-plan then import-localization in the browser JSON
@@ -432,7 +437,8 @@ Visual editor transitions wait for mounting readiness. Keep the tab open after
 event-fill and save manually before another automated patch.
 Blank new editors may be dirty from native initialization;
 nonempty unsaved text remains protected. Other event types require manual setup.
-Only unpublished drafts are writable. Save uses reviewed native text setters and
+Only unpublished drafts are writable. Saved Game Release events (type 10) are
+edited like Regular Updates (type 13); creation stays Regular Update only. Save uses reviewed native text setters and
 the native Save control, private backups, a persistent uncertainty guard and reload
 verification. It returns event_url read from Publish's readonly public URL field.
 Return that link in chat, explaining that public access follows manual publication.

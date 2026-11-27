@@ -26,13 +26,17 @@ with open('invocation-args.jsonl', 'a') as log:
     log.write(json.dumps(args[1:]) + '\n')
 if '--output-last-message' in args:
     pathlib.Path(args[args.index('--output-last-message') + 1]).write_text(json.dumps(response))
+elif '--effort' in args:
+    # the verbose form: every message in a list, the result last
+    print(json.dumps([{'type': 'system', 'subtype': 'init'},
+                      {'type': 'result', 'is_error': False, 'structured_output': response}]))
 else:
     print(json.dumps({'is_error': False, 'structured_output': response}))
 '''
 
 
 def main():
-    binary = Path(__file__).resolve().parents[1] / 'target/debug/steamproject_update'
+    binary = Path(__file__).resolve().parents[1] / 'target/debug/steamproject_mcp'
     with tempfile.TemporaryDirectory(prefix='steamproject-localization-check-') as temporary:
         base = Path(temporary)
         root = base / 'private'
@@ -126,6 +130,9 @@ def main():
         low_args = json.loads((low_job / 'invocation-args.jsonl').read_text().splitlines()[0])
         assert low_args[low_args.index('--config') + 1] == 'model_reasoning_effort="low"'
         run(event_args + ['--reasoning-effort', 'high'], success=False)
+        claude_result = run(event_args + ['--provider', 'claude', '--model', 'MODEL_ID', '--reasoning-effort', 'low'])
+        claude_args = json.loads((Path(claude_result['job']) / 'invocation-args.jsonl').read_text().splitlines()[0])
+        assert claude_args[claude_args.index('--effort') + 1] == 'low' and '--config' not in claude_args
         print('Passed: both providers, sequential languages, resume, unchanged source, '
               'stale-source and unrelated-edit rejection, import verification.')
 

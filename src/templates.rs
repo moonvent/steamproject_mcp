@@ -33,6 +33,7 @@ pub struct Events {
     pub origin: String,
     pub path: String,
     pub event_type: u32,
+    pub editable_event_types: Vec<u32>,
     pub language_selector: String,
     pub tabs: String,
     pub save: String,
@@ -280,6 +281,7 @@ pub fn parse(text: &str) -> Result<Templates> {
             p.origin == "https://steamcommunity.com"
                 && p.path == "/games/{app}/partnerevents/edit/"
                 && p.event_type == 13
+                && p.editable_event_types == [13, 10]
                 && p.language_selector == "select"
                 && p.tabs == "div.AYShSUpazpQ-[role=button]"
                 && p.save == "button.r-oWN5-ZWBY-"
