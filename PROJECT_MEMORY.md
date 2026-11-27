@@ -3,6 +3,9 @@
 Latest maintenance (2026-11-27): MCP stdio is implemented with official `rmcp`.
 See `docs/mcp-workflow.md` for the 18 core tools, connection configuration, result
 formats and acceptance limits. JSON Lines remains available for all adapters.
+An explicitly authorized live short-description edit, draft Save, readback and
+exact restoration have passed through MCP. No publication occurred. Private
+evidence and current session status remain in the private continuation note.
 
 Latest maintenance (2026-11-18): `event-open` accepts an optional saved event ID;
 `event-fill` waits for visual-editor readiness instead of a fixed rendering delay.
@@ -740,3 +743,24 @@ Game Release draft editing and Claude translation effort/output compatibility
 changes. The complete working tree passed the checks recorded above. Private
 continuation notes, browser state and test artifacts remain outside Git. See Git
 history for the delivery commit; preserve remote history and use a normal push.
+
+## Live MCP draft Save acceptance (2026-11-27)
+
+An explicitly requested live test exercised MCP stdio initialization, discovery
+of all 18 tools, a fresh audit, fields, get, read, set and save. A temporary marker
+was appended to the English short description, saved through the native draft
+Save and independently read back after reload. The exact original value was then
+restored through another set/save and independently verified after reload.
+Both Saves returned native acknowledgement and verified one persisted field.
+The complete final source snapshot exactly matched the original AppID, language,
+title, short description and full description, including existing line endings.
+
+A reviewed field reported as read-only was correctly rejected and not changed.
+Private before/after snapshots, both native field backups, the full MCP protocol,
+screenshots, journal and native videos remain outside the repository. The local
+config and BBCode working files stayed unchanged. The utility closed normally
+after restoration, with no pending edits or owned browser/driver left running.
+No publication occurred. This verifies the reviewed short-description draft
+workflow through MCP; it does not establish MCP write acceptance for schemas,
+uploads or other adapters. The earlier pending live MCP Save acceptance statement
+describes the implementation checkpoint and is superseded for this workflow.

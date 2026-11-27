@@ -186,3 +186,11 @@ It uses isolated synthetic private state and never launches Chrome or contacts
 Steam. The existing headless suite exercises the reviewed browser adapters with
 offline fixtures. These checks do not establish live MCP Save acceptance; do not
 perform live writes merely to test the transport.
+
+A separately authorized live test passed the reviewed short-description workflow
+through MCP: read and privately back up the original source, set a temporary
+marker, save the draft, verify after reload, then restore the exact original with
+another set/save and verify after reload. Both native Saves acknowledged success;
+the complete final source snapshot matched the original exactly. No publication
+occurred. Evidence remains private. This acceptance covers this store text
+workflow; schema mutations and uploads require their own authorized acceptance.
