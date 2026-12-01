@@ -7,7 +7,8 @@ chooser for the active app and rejects ambiguity. Choosing the type initializes
 a local editor; only Save allocates a remote draft. `event-attach` selects an
 existing editor without navigating away from manual work.
 
-Start with the normal app audit, then send JSON requests:
+Call the relevant event command directly; each operation validates its target
+page. Do not run a full store audit unless requested. Send JSON requests:
 
 ```json
 {"command":"event-attach"}

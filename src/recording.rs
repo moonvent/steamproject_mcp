@@ -136,6 +136,9 @@ async fn authenticated_editor(driver: &WebDriver, app: u32) -> bool {
     if url.scheme() != "https" || url.host_str() != Some("partner.steamgames.com") {
         return false;
     }
+    if url.path().starts_with("/curators/") {
+        return crate::curators::identity(driver, app).await.is_ok();
+    }
     if let Ok(section) = crate::technical::current_section(driver, app).await {
         return crate::technical::identity(driver, app, section)
             .await

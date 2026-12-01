@@ -2,6 +2,8 @@ mod achievement_icons;
 mod browser;
 mod build_review;
 mod client_images;
+mod curator_profiles;
+mod curators;
 mod event_localization;
 mod events;
 mod graphical_assets;
@@ -55,7 +57,9 @@ enum Command {
     TranslateEventLocalization(event_localization::EventTranslate),
     LocalizationImportCheck(localization::ImportCheck),
     Check,
-    /// Serve MCP tools over stdio. Browser access starts on the first audit call.
+    /// Configure private curator selection profiles without opening Chrome.
+    CuratorProfile(curator_profiles::Options),
+    /// Serve MCP tools over stdio. Browser calls open only their target page.
     Mcp(mcp::Options),
     Open {
         #[arg(long, default_value = "http://127.0.0.1:9515")]
@@ -76,6 +80,50 @@ enum Command {
 #[serde(tag = "command", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
     Audit,
+    CuratorProfile {
+        profile: Option<String>,
+    },
+    CuratorProfileSave {
+        profile: String,
+        definition: curator_profiles::Profile,
+    },
+    CuratorProfileEdit {
+        profile: Option<String>,
+        section: String,
+        changes: Value,
+    },
+    CuratorEvaluate {
+        profile: Option<String>,
+        snapshots: Vec<curator_profiles::Snapshot>,
+        #[serde(default)]
+        evidence: Vec<curator_profiles::Evidence>,
+        limit: Option<usize>,
+        #[serde(default)]
+        include_excluded: bool,
+    },
+    CuratorScreen {
+        profile: Option<String>,
+        query: Option<curators::Query>,
+        pages: Option<u32>,
+        limit: Option<usize>,
+        #[serde(default)]
+        evidence: Vec<curator_profiles::Evidence>,
+        #[serde(default)]
+        include_excluded: bool,
+    },
+    Curators,
+    CuratorSearch {
+        query: Option<curators::Query>,
+        #[serde(default)]
+        include_options: bool,
+    },
+    CuratorSendPlan {
+        definition: curators::Definition,
+    },
+    CuratorSend {
+        definition: curators::Definition,
+    },
+    CuratorsDiscard,
     EventOpen {
         event_id: Option<String>,
     },
@@ -336,6 +384,10 @@ async fn run() -> Result<()> {
             store::desired(&config_path.context("Missing path")?, &config)?;
             println!("{}", json!({"valid":true,"app_id":config.app_id}));
         }
+        Command::CuratorProfile(options) => println!(
+            "{}",
+            curator_profiles::cli(config.context("Missing config")?.app_id, options)?
+        ),
         Command::Paths => {}
         Command::ValidateAchievementIcon { .. } => unreachable!(),
         Command::Mcp(options) => {
@@ -360,8 +412,10 @@ async fn run() -> Result<()> {
                 if headless{return smoke(&driver,video).await;}
                 let config=config.context("Missing config")?;
                 let config_path=config_path.context("Missing config path")?;
-                let template = templates::load()?;
-                driver.goto(format!("{}{}{}", template.page.origin, template.page.entry_path, config.app_id)).await?;
+                if !json_mode {
+                    let template = templates::load()?;
+                    driver.goto(format!("{}{}{}", template.page.origin, template.page.entry_path, config.app_id)).await?;
+                }
                 if json_mode{println!("{}",json!({"event":"ready","app_id":config.app_id,"config":config_path}));}
                 else{println!("Steamworks: sign in, then open Edit Store Page. help lists commands. Config: {}",config_path.display());}
                 let mut pending=Pending::default();
@@ -405,6 +459,55 @@ async fn open_driver(
         .context("Cannot connect to ChromeDriver; use ./run.sh")
 }
 
+fn needs_store_entry(request: &Request, url: &str) -> bool {
+    matches!(
+        url,
+        "about:blank" | "data:," | "chrome://new-tab-page/" | "chrome://newtab/"
+    ) && matches!(
+        request,
+        Request::Audit
+            | Request::Fields { .. }
+            | Request::Get { .. }
+            | Request::Set { .. }
+            | Request::Read
+            | Request::Pull
+            | Request::Plan
+            | Request::Fill
+            | Request::Save
+            | Request::Discard
+    )
+}
+
+pub(crate) fn local_request(app: u32, request: &Request) -> Option<Result<Value>> {
+    Some(match request {
+        Request::CuratorProfile { profile } => curator_profiles::show(app, profile.as_deref()),
+        Request::CuratorProfileSave {
+            profile,
+            definition,
+        } => curator_profiles::save(app, profile, definition),
+        Request::CuratorProfileEdit {
+            profile,
+            section,
+            changes,
+        } => curator_profiles::edit(app, profile.as_deref(), section, changes.clone()),
+        Request::CuratorEvaluate {
+            profile,
+            snapshots,
+            evidence,
+            limit,
+            include_excluded,
+        } => curator_profiles::evaluate_saved(
+            app,
+            profile.as_deref(),
+            snapshots,
+            evidence,
+            limit.unwrap_or(20),
+            *include_excluded,
+        ),
+        _ => return None,
+    })
+}
+
 async fn execute_recorded(
     driver: &WebDriver,
     path: &Path,
@@ -412,6 +515,21 @@ async fn execute_recorded(
     request: Request,
     pending: &mut Pending,
 ) -> Result<Value> {
+    if let Some(result) = local_request(app, &request) {
+        return result;
+    }
+    // Agent interfaces start at the requested page, without a store-wide audit.
+    // Field adapters need an editor entry only when the browser is still blank.
+    let current_url = driver.current_url().await?;
+    if needs_store_entry(&request, current_url.as_str()) {
+        let template = templates::load()?;
+        driver
+            .goto(format!(
+                "{}{}{}",
+                template.page.origin, template.page.entry_path, app
+            ))
+            .await?;
+    }
     let action = serde_json::to_value(&request)?["command"]
         .as_str()
         .context("Request has no command")?
@@ -450,6 +568,26 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             .and_then(Value::as_str)
             .context("Request needs command")?;
         let allowed: &[&str] = match command {
+            "curator-profile" => &["command", "profile"],
+            "curator-profile-save" => &["command", "profile", "definition"],
+            "curator-profile-edit" => &["command", "profile", "section", "changes"],
+            "curator-evaluate" => &[
+                "command",
+                "profile",
+                "snapshots",
+                "evidence",
+                "limit",
+                "include_excluded",
+            ],
+            "curator-screen" => &[
+                "command",
+                "profile",
+                "query",
+                "pages",
+                "limit",
+                "evidence",
+                "include_excluded",
+            ],
             "graphical-asset-plan" | "graphical-asset-upload" => &["command", "assets"],
             "event-attach" | "event-open" => &["command", "event_id"],
             "event-plan" | "event-fill" | "event-save" => &["command", "definition"],
@@ -458,7 +596,10 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             "leaderboard-plan"
             | "leaderboard-create"
             | "build-review-plan"
-            | "build-review-submit" => &["command", "definition"],
+            | "build-review-submit"
+            | "curator-send-plan"
+            | "curator-send" => &["command", "definition"],
+            "curator-search" => &["command", "query", "include_options"],
             "trailer-delete" => &["command", "trailer_id", "expected_name"],
             "trailer-upload" => &["command", "definition", "timeout_seconds"],
             "trailer-configure" => &["command", "trailer_id", "settings", "thumbnail"],
@@ -497,6 +638,21 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         "schema-save" => Ok(Request::SchemaSave),
         "schema-discard" => Ok(Request::SchemaDiscard),
         "audit" => Ok(Request::Audit),
+        "curators" => Ok(Request::Curators),
+        "curator-profile" => Ok(Request::CuratorProfile { profile: None }),
+        "curator-screen" => Ok(Request::CuratorScreen {
+            profile: None,
+            query: None,
+            pages: None,
+            limit: None,
+            evidence: vec![],
+            include_excluded: false,
+        }),
+        "curator-search" => Ok(Request::CuratorSearch {
+            query: None,
+            include_options: false,
+        }),
+        "curators-discard" => Ok(Request::CuratorsDiscard),
         "build-review" => Ok(Request::BuildReview),
         "build-review-discard" => Ok(Request::BuildReviewDiscard),
         "leaderboards" => Ok(Request::Leaderboards),
@@ -559,6 +715,38 @@ async fn handle(
     request: Request,
     pending: &mut Pending,
 ) -> Result<Value> {
+    if let Some(result) = local_request(config.app_id, &request) {
+        return result;
+    }
+    if curators::guard(config.app_id)?.exists() {
+        ensure!(
+            matches!(
+                request,
+                Request::Audit
+                    | Request::Curators
+                    | Request::CuratorSearch { .. }
+                    | Request::CuratorScreen { .. }
+                    | Request::CuratorsDiscard
+                    | Request::Help
+                    | Request::Quit
+            ),
+            "Uncertain Curator Connect send: inspect offers and private backups before curators-discard; do not resend blindly"
+        );
+    }
+    if matches!(
+        request,
+        Request::Curators
+            | Request::CuratorSearch { .. }
+            | Request::CuratorScreen { .. }
+            | Request::CuratorSendPlan { .. }
+            | Request::CuratorSend { .. }
+            | Request::CuratorsDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending store/schema edits before Curator Connect"
+        );
+    }
     if graphical_assets::guard(config.app_id)?.exists() {
         ensure!(
             matches!(
@@ -777,6 +965,34 @@ async fn handle(
         );
     }
     match request {
+        Request::CuratorProfile { .. }
+        | Request::CuratorProfileSave { .. }
+        | Request::CuratorProfileEdit { .. }
+        | Request::CuratorEvaluate { .. } => {
+            unreachable!("Local requests return before browser dispatch")
+        }
+        Request::CuratorScreen {
+            profile,
+            query,
+            pages,
+            limit,
+            evidence,
+            include_excluded,
+        } => {
+            curators::screen(
+                driver,
+                config.app_id,
+                curators::ScreenOptions {
+                    profile: profile.as_deref(),
+                    query: query.as_ref(),
+                    pages: pages.unwrap_or(1),
+                    limit: limit.unwrap_or(20),
+                    evidence: &evidence,
+                    include_excluded,
+                },
+            )
+            .await
+        }
         Request::EventOpen { event_id } => {
             ensure!(
                 !events::guard(config.app_id)?.exists()
@@ -807,6 +1023,18 @@ async fn handle(
             build_review::submit(driver, config.app_id, &definition).await
         }
         Request::BuildReviewDiscard => build_review::discard(driver, config.app_id).await,
+        Request::Curators => curators::inspect(driver, config.app_id).await,
+        Request::CuratorSearch {
+            query,
+            include_options,
+        } => curators::search(driver, config.app_id, query.as_ref(), include_options).await,
+        Request::CuratorSendPlan { definition } => {
+            curators::plan(driver, config.app_id, &definition).await
+        }
+        Request::CuratorSend { definition } => {
+            curators::send(driver, config.app_id, &definition).await
+        }
+        Request::CuratorsDiscard => curators::discard(driver, config.app_id).await,
         Request::Leaderboards => leaderboards::inspect(driver, config.app_id).await,
         Request::LeaderboardPlan { definition } => {
             leaderboards::plan(driver, config.app_id, &definition).await
@@ -987,7 +1215,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(
@@ -1186,6 +1414,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     pending_diff::smoke(driver).await?;
     build_review::smoke(driver).await?;
     leaderboards::smoke(driver).await?;
+    curators::smoke(driver).await?;
     events::smoke(driver).await?;
     let recording = if video {
         recording::probe(driver).await?
@@ -1194,13 +1423,30 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     };
     println!(
         "{}",
-        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"graphical_assets_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"events_fixture":true,"recording":recording})
+        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"graphical_assets_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"curators_fixture":true,"events_fixture":true,"recording":recording})
     );
     Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cold_start_opens_only_the_requested_page_from_chrome_new_tabs() {
+        for url in [
+            "about:blank",
+            "data:,",
+            "chrome://new-tab-page/",
+            "chrome://newtab/",
+        ] {
+            assert!(needs_store_entry(&Request::Read, url));
+            assert!(!needs_store_entry(&Request::Curators, url));
+            assert!(!needs_store_entry(&Request::Stats, url));
+        }
+        assert!(!needs_store_entry(
+            &Request::Read,
+            "https://partner.steamgames.com/curators/manage/42"
+        ));
+    }
     #[test]
     fn rejects_unknown_json_fields() {
         assert!(parse_request(r#"{"command":"audit","save":true}"#, true).is_err());

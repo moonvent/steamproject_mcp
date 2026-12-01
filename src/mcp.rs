@@ -80,6 +80,65 @@ struct StoreArgs {
     item_id: Option<u64>,
 }
 
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CuratorQueryArgs {
+    /// Omit to read native defaults/current results. Supply all filters to search.
+    query: Option<crate::curators::Query>,
+    /// Include the full language choices and tag catalog only when needed.
+    #[serde(default)]
+    include_options: bool,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CuratorSendArgs {
+    /// Specifically authorized recipients, exact names, copy counts and message.
+    definition: crate::curators::Definition,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ProfileArgs {
+    profile: Option<String>,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ProfileSaveArgs {
+    profile: String,
+    definition: crate::curator_profiles::Profile,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ProfileEditArgs {
+    profile: Option<String>,
+    section: String,
+    changes: Value,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct EvaluateArgs {
+    profile: Option<String>,
+    snapshots: Vec<crate::curator_profiles::Snapshot>,
+    #[serde(default)]
+    evidence: Vec<crate::curator_profiles::Evidence>,
+    limit: Option<usize>,
+    #[serde(default)]
+    include_excluded: bool,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ScreenArgs {
+    profile: Option<String>,
+    query: Option<crate::curators::Query>,
+    pages: Option<u32>,
+    limit: Option<usize>,
+    #[serde(default)]
+    evidence: Vec<crate::curator_profiles::Evidence>,
+    #[serde(default)]
+    include_excluded: bool,
+}
+
 struct Spec {
     tool: Tool,
     decode: fn(&str, Value) -> Result<Request>,
@@ -131,9 +190,69 @@ fn spec<T: DeserializeOwned + JsonSchema + 'static>(
 
 fn tools() -> Vec<Spec> {
     vec![
+        spec::<ProfileArgs>(
+            "curator-profile",
+            "Read private per-app selection profiles and questionnaire values. No Chrome or network. If no active profile exists, returns a neutral disabled template for setup.",
+            "exists, profile_id, definition, available profiles and questions.",
+            true,
+        ),
+        spec::<ProfileSaveArgs>(
+            "curator-profile-save",
+            "Save and activate a complete private curator selection profile with local backups. Thresholds, genre/language preferences, priority and unknown-data policy are user configurable. Does not contact Steam or send offers.",
+            "saved, profile_id, definition, private path/backup and remote_changes:false.",
+            false,
+        ),
+        spec::<ProfileEditArgs>(
+            "curator-profile-edit",
+            "Edit one section of the active/named private profile with a JSON changes object. Sections: recency, audience, cadence, topics, editorial, language, social, priority or general. Priority uses {order:[all seven criterion keys]}. Preserves other settings. No Chrome or remote writes.",
+            "Saved private profile and backup, with all settings preserved except requested changes.",
+            false,
+        ),
+        spec::<EvaluateArgs>(
+            "curator-evaluate",
+            "Evaluate timestamped supplied candidate snapshots against a private profile without Chrome/network. Attribute supplied evidence. Unknown regularity/quality/language/social activity never becomes a verified match. Keeps a private report; never sends offers.",
+            "Ordered results with criterion ratings/reasons, decisions, counts, exclusions and private report path.",
+            true,
+        ),
+        spec::<ScreenArgs>(
+            "curator-screen",
+            "Read only bounded Curator Connect search pages and apply the private active/named selection profile. Default one page, maximum fifty; default twenty results. Returns a compact shortlist with per-criterion reasons, exclusions, unknown evidence and coverage. No full store audit, profile/social crawling or offer sends.",
+            "Ranked shortlist, decisions, missing evidence, exclusion reasons, native page coverage and private report. Does not authorize contact.",
+            true,
+        ),
+        spec::<Empty>(
+            "curators",
+            "Read Curator Connect's native offer history and limits. Returns offered/remaining copies, derived accepted counts, raw dates and native status text. Does not send, expire or change offers.",
+            "offers array, offers_sent, offers_available and explicit coverage. Empty native status is null; messages are not exposed by this page.",
+            true,
+        ),
+        spec::<CuratorQueryArgs>(
+            "curator-search",
+            "Search/read Curator Connect using reviewed native GET filters and pagination. Omit query for native defaults/current results. Returns exact curator IDs/names and profile data. Set include_options:true only when the full language choices and tag catalog are needed. Never selects or sends offers.",
+            "curators, filters, pagination and current unsaved selection/message; optional languages/tag_catalog. A failed search is an error, not an empty list.",
+            true,
+        ),
+        spec::<CuratorSendArgs>(
+            "curator-send-plan",
+            "Preview specifically authorized Curator Connect recipients, copy counts and message without filling or submitting. Rechecks current offers, quota and exact names/IDs against fresh searches. Review before curator-send.",
+            "definition, resolved recipients, current offers and sent:false. Offers grant immediately playable access when sent.",
+            true,
+        ),
+        spec::<CuratorSendArgs>(
+            "curator-send",
+            "Send the game to specifically authorized curators through the native Curator Connect form. Immediately grants offers for playable review copies and sends the supplied message. Uses private backups, a persistent uncertainty guard, native response and fresh history verification. Implementation/testing alone does not authorize sends. Never retry an uncertain send blindly. No publication.",
+            "sent, verified, native acknowledgement, reloaded offers and private backup. Saved message text is not independently exposed by management.",
+            false,
+        ),
+        spec::<Empty>(
+            "curators-discard",
+            "Inspect current offers and clear a local Curator Connect failure guard after reviewing private backups. Does not revoke licenses, cancel offers or undo sends.",
+            "guard_cleared, current offers and rollback limitation.",
+            false,
+        ),
         spec::<Empty>(
             "audit",
-            "Start here. Audit the active app's store tabs using reviewed recipes. Read-only; excludes technical schemas. Sign in manually and open Edit Store Page if needed, then retry audit.",
+            "Optional full audit of all store tabs using reviewed recipes. Run only when a complete store audit is requested. Other tools validate their own target page and do not require this audit. Read-only; excludes technical schemas.",
             "Store audit with app_id, tabs, missing-field information and manual_actions when applicable.",
             true,
         ),
@@ -259,7 +378,6 @@ async fn worker<B: Backend>(
     mut jobs: mpsc::Receiver<Job>,
     mut shutdown: oneshot::Receiver<()>,
 ) -> Result<()> {
-    let mut audited = false;
     loop {
         let job = tokio::select! {
             biased;
@@ -269,17 +387,7 @@ async fn worker<B: Backend>(
         if job.reply.is_closed() {
             continue;
         }
-        let is_audit = matches!(job.request, Request::Audit);
-        let result = if !audited && !is_audit {
-            Err(anyhow::anyhow!(
-                "Call audit successfully before other tools"
-            ))
-        } else {
-            backend.execute(job.request).await
-        };
-        if is_audit {
-            audited = result.is_ok();
-        }
+        let result = backend.execute(job.request).await;
         let _ = job.reply.send(result);
     }
     // In-flight work above finishes, but queued operations do not start at shutdown.
@@ -306,21 +414,18 @@ impl Backend for BrowserSession {
             config.app_id == self.app,
             "AppID changed; restart MCP for another app"
         );
+        if let Some(result) = crate::local_request(self.app, &request) {
+            return result;
+        }
+        if let Request::CuratorScreen { profile, .. } = &request {
+            crate::curator_profiles::load(self.app, profile.as_deref())?;
+        }
         if self.driver.is_none() {
             let driver =
                 crate::open_driver(&self.options.webdriver, self.options.profile.clone(), false)
                     .await?;
             // Retain ownership even if navigation fails, so cleanup still quits it.
             self.driver = Some(driver);
-            let template = crate::templates::load()?;
-            self.driver
-                .as_ref()
-                .unwrap()
-                .goto(format!(
-                    "{}{}{}",
-                    template.page.origin, template.page.entry_path, self.app
-                ))
-                .await?;
         }
         crate::execute_recorded(
             self.driver.as_ref().unwrap(),
@@ -391,7 +496,7 @@ impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("steamproject_mcp", env!("CARGO_PKG_VERSION")))
-            .with_instructions("Use audit first, then fields/get or stats/achievements. One active app and one browser session; all operations are serialized. Sign-in is manual. Use only specifically authorized concrete content. set/fill are unsaved; save/schema-save save drafts with existing backups and reload checks. Inspect uncertain failures before retrying writes. Publication is prohibited and has no tool. Tool results contain private app data; keep it outside the repository. Disconnect never saves automatically; in-flight operations finish before browser cleanup.")
+            .with_instructions("Call the tool for the requested page directly; each adapter validates its own page and controls. audit is an optional full store-tab audit, never a startup prerequisite. Use fields/get for store fields, stats/achievements for schemas, and curators/curator-search for Curator Connect. One active app and one browser session; all operations are serialized. Sign-in is manual. Use only specifically authorized concrete content. set/fill are unsaved; save/schema-save save drafts with existing backups and reload checks. Curator sends immediately grant review-copy offers and require authorized recipients, quantities and message. Inspect uncertain failures before retrying writes. Publication is prohibited and has no tool. Tool results contain private app data; keep it outside the repository. Disconnect never saves automatically; in-flight operations finish before browser cleanup.")
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
@@ -429,7 +534,7 @@ impl ServerHandler for Server {
 pub async fn run(options: Options, path: PathBuf, config: store::Store) -> Result<()> {
     let capture_dir = crate::recording::init(options.video)?;
     eprintln!(
-        "MCP stdio ready; private recording: {}. Call audit to open the browser. Sign in manually if required.",
+        "MCP stdio ready; private recording: {}. Browser tools open only their target page; profile tools stay local. Sign in manually if required.",
         capture_dir.display()
     );
     let (jobs, receiver) = mpsc::channel(32);
@@ -528,9 +633,19 @@ mod tests {
             assert_eq!(spec.tool.output_schema.as_ref().unwrap()["type"], "object");
             let name = spec.tool.name.as_ref();
             let args = match name {
+                "curator-profile-save" => {
+                    json!({"profile":"example","definition":crate::curator_profiles::Profile::blank()})
+                }
+                "curator-profile-edit" => {
+                    json!({"section":"audience","changes":{"minimum_followers":0}})
+                }
+                "curator-evaluate" => json!({"snapshots":[]}),
                 "fields" => json!({"tab":"basic"}),
                 "get" => json!({"tab":"basic","field":"name:app[name]"}),
                 "set" => json!({"tab":"basic","field":"name:app[name]","value":"Example Game"}),
+                "curator-send-plan" | "curator-send" => {
+                    json!({"definition":{"recipients":[{"curator_id":"101","expected_name":"Example Reviewer","copies":1}],"message":"Please consider this example game."}})
+                }
                 "stat-plan" => {
                     json!({"definition":{"api_name":"EXAMPLE_COUNT","type":"INT","display_name":"Example count","min":0,"max":100}})
                 }
@@ -573,9 +688,10 @@ mod tests {
         let discovered = client.list_all_tools().await?;
         assert_eq!(discovered.len(), tools().len());
         let call = |name, args| client.call_tool(params(name, args));
-        let blocked = call("get", json!({"tab":"basic","field":"name:app[name]"})).await?;
-        assert_eq!(blocked.is_error, Some(true));
-        assert!(seen.try_recv().is_err());
+        let direct = call("curators", json!({})).await?;
+        assert_eq!(direct.is_error, Some(false));
+        assert_eq!(seen.recv().await.unwrap(), "start:curators");
+        assert_eq!(seen.recv().await.unwrap(), "end:curators");
         let audit = call("audit", json!({})).await?;
         assert_eq!(audit.is_error, Some(false));
         assert_eq!(
@@ -627,8 +743,11 @@ mod tests {
             Some(true)
         );
         assert_eq!(
-            server.call(params("save", json!({}))).await?.is_error,
-            Some(true)
+            server
+                .call(params("achievements", json!({})))
+                .await?
+                .is_error,
+            Some(false)
         );
         assert_eq!(
             server.call(params("audit", json!({}))).await?.is_error,

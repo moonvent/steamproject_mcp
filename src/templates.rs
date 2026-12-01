@@ -25,7 +25,42 @@ pub struct Templates {
     pub pending_diff: Option<PendingDiff>,
     pub build_review: Option<BuildReview>,
     pub leaderboards: Option<Leaderboards>,
+    pub curators: Option<Curators>,
     pub events: Option<Events>,
+}
+#[derive(Clone, Deserialize, serde::Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Curators {
+    pub origin: String,
+    pub manage_path: String,
+    pub search_path: String,
+    pub root: String,
+    pub identity: String,
+    pub heading: String,
+    pub heading_text: String,
+    pub offers_table: String,
+    pub offers_sent: String,
+    pub offers_available: String,
+    pub search_link_text: String,
+    pub max_offers: u32,
+    pub max_copies: u32,
+    pub send_path: String,
+    pub search_form: String,
+    pub term: String,
+    pub language: String,
+    pub tags: String,
+    pub advanced: String,
+    pub expander: String,
+    pub results: String,
+    pub result_rows: String,
+    pub offer_form: String,
+    pub offer_list: String,
+    pub message: String,
+    pub send_button: String,
+    pub message_maxlength: u32,
+    pub term_maxlength: u32,
+    pub languages: Vec<String>,
+    pub sources: BTreeMap<String, String>,
 }
 #[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -256,6 +291,11 @@ pub struct Localization {
 
 pub fn parse(text: &str) -> Result<Templates> {
     let t: Templates = toml::from_str(text).context("Invalid page templates")?;
+    if let Some(p) = &t.curators {
+        let embedded: toml::Value = toml::from_str(include_str!("../templates/store.toml"))?;
+        let expected: Curators = embedded["curators"].clone().try_into()?;
+        ensure!(*p == expected, "Untrusted Curator Connect recipe");
+    }
     if let Some(p) = &t.graphical_assets {
         let embedded: toml::Value = toml::from_str(include_str!("../templates/store.toml"))?;
         let expected: GraphicalAssets = embedded["graphical_assets"].clone().try_into()?;

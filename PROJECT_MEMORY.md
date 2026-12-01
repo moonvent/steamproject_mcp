@@ -1,5 +1,25 @@
 # Project memory: steamproject_mcp
 
+Latest maintenance (2026-11-30, selection profiles): Added a private per-app/user
+curator questionnaire, single-section edits and evidence-aware ranking. MCP now
+exposes 28 tools. `./run.sh curator-profile wizard` works without Chrome; use
+`--section` to edit one criterion. Local MCP profile/evaluation calls also avoid
+browser creation. `curator-screen` checks only bounded requested search pages.
+See docs/curator-profiles.md. User-specific thresholds, genres and confirmed
+game languages remain private. Unknown quality/regularity/language/social facts
+are explicit; no curator messages or game offers were sent.
+
+
+Latest maintenance (2026-11-30): Curator Connect adds five JSON/MCP commands for
+native offer history, filtered search, send previews, authorized review-copy sends
+and uncertainty recovery. MCP now exposes 23 tools. See docs/curator-workflow.md.
+Per the user's explicit preference, full store audits are no longer startup
+prerequisites. Call the requested adapter directly; it validates its own target
+page and controls. `audit` is optional and runs only when a complete store-tab
+audit is requested. JSON agent sessions also start blank and navigate on their
+first command. Older notes describing mandatory MCP audit gating are superseded.
+
+
 Latest maintenance (2026-11-27): MCP stdio is implemented with official `rmcp`.
 See `docs/mcp-workflow.md` for the 18 core tools, connection configuration, result
 formats and acceptance limits. JSON Lines remains available for all adapters.
@@ -23,7 +43,7 @@ Authorized live event localization import subsequently passed native draft Save,
 complete reload verification and comparison with a fresh export. No publication
 was performed. Private continuation notes contain the source and backup paths.
 
-Updated: 2026-11-27. Read `AGENTS.md` and this file when resuming the project.
+Updated: 2026-11-30. Read `AGENTS.md` and this file when resuming the project.
 Use English exclusively in repository files, source code, comments, documentation,
 commit messages, and GitHub content. Account-specific translations belong in
 private storage outside the repository.
@@ -148,7 +168,8 @@ package includes only explicitly listed source, templates, examples, and docs.
    The user signs in manually if required.
 3. Send one JSON request per stdin line. Stdout contains JSON and an initial
    `ready` event; diagnostics go to stderr. Use a persistent stdin/TTY session.
-4. Start with a fresh `audit`; previous reports are snapshots.
+4. Call the requested page command directly. Each adapter validates its target.
+   Run the full store `audit` only when explicitly requested; prior reports are snapshots.
 5. Agree on concrete real text/assets before making the requested changes. Never
    invent contacts, requirements, languages, features, or gameplay facts.
 6. Distinguish draft Save from publication. Live saves/uploads require approval for
@@ -161,7 +182,6 @@ stable; start a new utility session rather than guessing them.
 Example requests with placeholder data:
 
 ```json
-{"command":"audit"}
 {"command":"fields","tab":"basic"}
 {"command":"read"}
 {"command":"pull"}
@@ -764,3 +784,107 @@ No publication occurred. This verifies the reviewed short-description draft
 workflow through MCP; it does not establish MCP write acceptance for schemas,
 uploads or other adapters. The earlier pending live MCP Save acceptance statement
 describes the implementation checkpoint and is superseded for this workflow.
+
+
+## Curator Connect and target-page validation (2026-11-30)
+
+Added src/curators.rs, reviewed native scripts/recipes, an offline browser fixture
+and docs/curator-workflow.md. Five commands are exposed through JSON and MCP:
+curators, curator-search, curator-send-plan, curator-send and curators-discard.
+Management reads preserve exact offer identities, quantities, raw date/status
+text and explicit derived accepted counts. Saved messages are unavailable there.
+Search uses native GET filters for name, up to three tags, language, OS, VR and
+page; full language/tag options are returned only with include_options:true.
+Native response parameters are checked from the GET URL, matching jQuery's real
+transport behavior. Loading, failed GETs and schema drift are errors.
+
+Send definitions require exact recipient IDs/names, copy counts and message.
+Plan resolves fresh searches and checks offers/quota without filling. Send
+rechecks, preserves private before/request/plan/filled/response/after evidence,
+uses native recipient creation and Send controls, protects the submit destination
+and requires native HTTP acknowledgement plus fresh history verification.
+A persistent curator-operation.json guard blocks uncertain retries and local
+input recovery preserves the adapter's matching backed-up form only. Discard
+cannot undo sends. Service activation, package editing, quantity updates, expiry,
+resends and publication are not implemented. Live send acceptance still requires
+specifically authorized recipients, quantities and message; implementation is
+not authorization for a test send.
+
+The user explicitly rejected mandatory whole-store audits at startup. MCP no
+longer gates tools on audit success. MCP and JSON agent sessions go directly to
+the requested adapter; initial store field operations open the store editor only
+when needed. Each adapter retains its reviewed target-page/control checks.
+The complete audit remains an optional explicitly requested command. AGENTS.md,
+README and workflow docs have been updated; earlier mandatory-audit instructions
+in historical notes are superseded. Browser ownership, serialization, backups,
+recording, mutation guards and the publication prohibition remain in force.
+
+Validation passed: 59 unit tests, strict Clippy, actual-binary MCP stdio checks,
+complete isolated headless browser fixtures/native video, formatting and Cargo
+package listing. SDK tests cover direct calls without any audit and operation
+after a failed optional audit. A regression covers Chrome's native new-tab URLs
+when opening the first requested store page. A real MCP subprocess discovered all 23 tools,
+read native history, searched with explicit filters, verified the native empty
+result, restored filters and confirmed unchanged complete offer history, without
+running audit. Manual navigation through management/search/expanded filters was
+recorded privately. No live Add to List, Send, quantity change, expiry, Save or
+publication was performed for this implementation. Exact account data, evidence
+paths and browser status remain in the private continuation note.
+
+
+## Configurable curator questionnaire and screening (2026-11-30)
+
+src/curator_profiles.rs adds versioned per-app profiles with private atomic writes,
+raw previous-file backups, active selection, a structured questionnaire and a CLI
+wizard. Editing one section preserves all others; invalid definitions and EOF
+leave stored settings unchanged. Wizard defaults to the current active profile,
+with a neutral disabled template for first setup. No game-specific defaults are
+bundled. Supported sections cover activity, audience, regularity, topics, quality,
+language, social preferences, priority order and missing-data policy.
+
+MCP/JSON commands: curator-profile, curator-profile-save, curator-profile-edit,
+curator-evaluate and curator-screen. The local commands bypass browser creation
+in MCP; the standalone CLI bypasses ChromeDriver entirely. Shared JSON sessions
+can also dispatch the requests. Screening reads only bounded native curator
+search pages, deduplicates IDs and ranks lexicographically by configurable
+priority. Results and exclusion details are bounded; complete assessments, raw
+candidate fields, settings and supplied evidence remain in private reports.
+
+Native last-updated text is an activity proxy and is reported as such. Relative
+rounding uses intervals; ambiguous cutoff boundaries are not guessed. Lifetime
+review totals do not prove posting regularity. A complete recent review sample
+must meet the minimum in every full week, not only on average. Originality,
+giveaway focus, specialization, recognized languages and active social channels
+need actual attributed observations or a checked native language filter. Raw
+numeric language labels are not decoded speculatively. Required missing/stale
+facts require review or explicit configured exclusion; social presence is a bonus.
+The tool neither crawls review/social sites automatically nor independently
+verifies supplied observations. It never treats a shortlist as send authorization.
+
+The requested active-game profile was concretely saved outside the repository,
+including the user's confirmed language choices. Exact settings and evidence paths
+are in the private note. A real MCP test loaded it without audit, screened two
+native search pages, deduplicated results, returned only the requested shortlist
+and saved the full analysis privately. The profile stayed unchanged and no remote
+writes, contact messages or game offers were performed. No full audit was run.
+
+Validation passed: 69 unit tests, strict Clippy, actual-binary profile CLI and MCP
+stdio checks, complete isolated headless fixtures with native video, formatting,
+whitespace and Cargo package list. CLI tests cover one-section questionnaire,
+backups, invalid-input/EOF preservation, private permissions, app isolation and
+offline evaluation. MCP checks cover local profile/evaluation operations without
+opening Chrome, strict definitions, local patching and compact report responses.
+All prior uncommitted work was preserved; no commit/push was requested.
+
+
+## Operational handoff documentation (2026-12-01)
+
+AGENTS.md now includes the curator/profile continuation procedure, active-profile
+selection, one-section questionnaire and patch semantics, private backup/report
+locations, bounded screening and compact output, evidence limitations and send
+acceptance status. It also names the isolated MCP/profile CLI validation commands
+and compatible-driver requirement. Generic startup/export examples no longer
+suggest an unnecessary full audit. Personal profiles and account-specific evidence
+remain outside the repository. Local validation still passes all 69 unit tests,
+strict Clippy, formatting and both subprocess checks; no live writes were used
+for this handoff. Delivery status is recorded in Git history/private continuation.

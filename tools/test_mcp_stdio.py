@@ -61,30 +61,51 @@ def main():
                 send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
                 listed = request('tools/list', {})['result']
                 tools = {tool['name']: tool for tool in listed['tools']}
-                assert len(tools) == 18
+                assert len(tools) == 28
                 assert {'audit', 'fields', 'get', 'stats', 'achievements', 'set',
-                        'save', 'stat-plan', 'achievement-plan', 'schema-save'} <= tools.keys()
+                        'save', 'stat-plan', 'achievement-plan', 'schema-save',
+                        'curators', 'curator-search', 'curator-send-plan', 'curator-send',
+                        'curators-discard'} <= tools.keys()
                 assert not any('publish' in name or 'delete' in name for name in tools)
                 for tool in tools.values():
                     assert tool['description']
                     assert tool['inputSchema']['type'] == 'object'
                     assert tool['inputSchema']['additionalProperties'] is False
                     assert tool['outputSchema']['type'] == 'object'
+                assert tools['curator-send']['annotations']['readOnlyHint'] is False
+                assert tools['curator-send-plan']['annotations']['readOnlyHint'] is True
+                malformed_send = call('curator-send', {'definition': {
+                    'recipients': [{'curator_id': '101', 'expected_name': 'Example Reviewer',
+                                    'copies': 1, 'selector': '#unreviewed'}],
+                    'message': 'Please consider this example game.',
+                }})['result']
+                assert malformed_send['isError'] is True
+                local = call('curator-profile', {})['result']['structuredContent']
+                assert local['ok'] is True and local['result']['exists'] is False
+                profile = local['result']['template']
+                profile['recency']['enabled'] = True
+                saved = call('curator-profile-save', {'profile': 'example', 'definition': profile})['result']['structuredContent']
+                assert saved['ok'] is True and saved['result']['remote_changes'] is False
+                edited = call('curator-profile-edit', {'section': 'recency', 'changes': {'ideal_days': 5}})['result']['structuredContent']
+                assert edited['result']['definition']['recency']['ideal_days'] == 5
+                assert edited['result']['definition']['audience'] == profile['audience']
+                evaluated = call('curator-evaluate', {'snapshots': []})['result']['structuredContent']
+                assert evaluated['ok'] is True and evaluated['result']['sent'] is False
+                assert 'all_assessments' not in evaluated['result']
+                assert call('curator-profile-edit', {'section': 'recency', 'changes': {'ideal_days': 999}})['result']['isError'] is True
                 assert not (root / 'private/browser-profile').exists()
-                blocked = call('stats', {})['result']
-                assert blocked['isError'] is True
-                assert 'audit' in blocked['structuredContent']['error']
                 invalid = call('audit', {'command': 'save'})['result']
                 assert invalid['isError'] is True
                 assert not (root / 'private/browser-profile').exists()
                 assert call('publish', {}).get('error')
-                failure = call('audit', {})['result']
+                failure = call('curators', {})['result']
                 assert failure['isError'] is True
                 assert failure['structuredContent']['ok'] is False
                 assert 'ChromeDriver' in failure['structuredContent']['error']
                 assert call('stats', {})['result']['isError'] is True
+                assert call('audit', {})['result']['isError'] is True
                 # Tool failures leave the protocol and discovery usable.
-                assert len(request('tools/list', {})['result']['tools']) == 18
+                assert len(request('tools/list', {})['result']['tools']) == 28
                 process.stdin.close()
                 assert process.wait(timeout=15) == 0
                 assert process.stdout.read() == '', 'Unexpected non-protocol stdout'

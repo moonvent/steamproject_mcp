@@ -14,11 +14,13 @@ Private state belongs under `paths::root()` (`STEAMPROJECT_HOME` overrides it).
 
 The supported agent interfaces are `./run.sh --app APP_ID --json` (one JSON
 request per line) and `./run.sh mcp --app APP_ID` (MCP stdio via rmcp).
-MCP exposes the initial core tools documented in `docs/mcp-workflow.md`; other
-adapters remain available through JSON Lines. MCP serializes calls in one browser
-and requires a successful `audit` before other tools. Logs must stay on stderr.
-Start with `audit`, then `fields`/`get`; use stable field
-references returned by `fields`. `set` fills a field, `save` saves a draft.
+MCP exposes the tools documented in `docs/mcp-workflow.md`; other adapters remain
+available through JSON Lines. MCP serializes calls in one browser. Each tool
+validates only its target page and controls; no full audit is required at startup.
+Run `audit` only when a full store-tab audit is explicitly requested. Logs must
+stay on stderr.
+For store fields, start with `fields`/`get`; use stable field references returned
+by `fields`. `set` fills a field, `save` saves a draft.
 Complex React widgets and asset uploads may need dedicated adapters; report
 unsupported controls instead of claiming they were updated. Never infer gameplay
 facts or contact details from empty fields. Do not add automatic publication.
@@ -31,6 +33,13 @@ is not proof that a draft or file upload was saved on Steam.
 Validation: `cargo test`, `cargo clippy -- -D warnings`,
 `./run.sh --headless` (Chrome/ChromeDriver required), and
 `cargo package --list --allow-dirty` when changing distribution contents.
+For MCP/profile changes, build and run `python3 tools/test_mcp_stdio.py` and
+`python3 tools/test_curator_profiles_cli.py`. These subprocess checks use synthetic
+private storage and require no Steam account. Profile CLI checks need no browser;
+the headless suite uses a separate private root/profile. Do not replace or open
+the authenticated profile just to run offline checks. Use a ChromeDriver matching
+the installed Chrome; select an existing compatible driver with `CHROMEDRIVER`
+when appropriate instead of changing unrelated machine state.
 Do not run live saves/uploads just to test code without authorization for those
 specific content changes. Read-only audits are fine.
 
@@ -52,8 +61,10 @@ native Chrome capture (`--video`). Never capture login or Steam Guard pages.
 3. Use `active-app` and `apps/<app-id>/store.toml` from private storage. Do not copy
    their values into repository files, fixtures, commit messages, or GitHub content.
 4. Start `./run.sh --app APP_ID --json --video` with persistent stdin (TTY when
-   needed). Sign-in is manual. Start with `audit`, then `fields`/`get`/`read`.
-   Previous reports are snapshots; verify state before changing it.
+   needed). Sign-in is manual. Call the command for the requested page directly.
+   For store text use `fields`/`get`/`read`; for technical schemas use their list
+   commands. Do not run a full `audit` unless explicitly requested. Previous
+   reports are snapshots; verify the target page before changing it.
 5. Use `pull` to back up and download current source text before local edits.
    Review `plan`, then `fill`, then `save` only for approved changes. Generic field
    edits use `set` followed by `save`; do not mix them with a pending text patch.
@@ -139,7 +150,6 @@ access alone does not grant access to the Steamworks account.
 3. Send these JSON lines in order, waiting for and checking each response:
 
    ```json
-   {"command":"audit"}
    {"command":"stats"}
    {"command":"achievements"}
    {"command":"quit"}
@@ -480,3 +490,93 @@ of an acknowledged upload from private source copies, without resubmitting.
 graphical-assets-discard clears only the guard and cannot undo uploaded images.
 No pending store/schema edits may exist. New artwork requires a fresh human
 Placement Tool review and completion report.
+
+
+## Curator Connect
+
+Use `curators` to read native offer history, counters, quantities and raw statuses;
+`curator-search` reads/searches the native name/tag/language/OS/VR filters and pages.
+Use `include_options: true` only when the complete tag catalog/language choices
+are needed; repeated searches omit that large metadata by default.
+`curator-send-plan` previews explicit recipient IDs/names, 1..5 copies each and
+message before `curator-send`. Sending immediately grants playable review-copy
+offers and sends the message; it is not a store draft Save and needs no extra Save.
+A request to implement or test the feature does not authorize live sends. Do not
+choose recipients, copy counts or outreach text without the user's authorization.
+Never enable the service, edit packages, expire offers or modify existing offers
+through this adapter. No publication is implemented.
+
+A persistent `curator-operation.json` guard blocks uncertain retries. Inspect
+`curators` and private `curator-backups` before `curators-discard`; discard clears
+local uncertainty only and cannot undo sends or revoke accepted licenses. Preserve
+unrelated manual selection/message input. Management does not expose saved message
+text; distinguish pre-submit readback from persisted offer/quantity verification.
+An empty native status is unavailable, not a guessed pending/accepted state.
+Accepted-copy counts are explicitly derived from offered minus remaining.
+See docs/curator-workflow.md for complete schemas and live acceptance limits.
+
+
+## Private curator selection profiles
+
+Use `curator-profile` to read the active app's private profile and questionnaire,
+`curator-profile-save` to save a complete definition, and `curator-profile-edit`
+to patch only one criterion/priority/general section. The CLI
+`./run.sh curator-profile wizard` conducts the questionnaire; `--section` edits
+one section without restarting setup. These local operations need no Chrome.
+The wizard edits the active profile by default, or starts `primary` when none
+exists. `--profile` selects a different profile. Saving/editing validates the
+complete definition, keeps a raw previous-file backup and makes that profile
+active. Invalid input or an unfinished questionnaire must not overwrite it.
+For a single change use `curator-profile-edit` with `section` and a `changes`
+object; preserve all unrelated values. Priority edits use `section: priority`
+and `changes: {order: [...]}` with all seven criterion keys exactly once.
+Game-specific thresholds, genres and confirmed in-game languages belong only
+under private `apps/<app-id>/curator-profiles/`, with backups. Do not hardcode
+them into source/examples or infer game languages from store translations.
+Read `active-curator-profile` and the selected profile from the active app's
+private directory instead of reconstructing settings from chat or examples.
+CLI examples for continuing an existing setup:
+
+```bash
+./run.sh curator-profile show
+./run.sh curator-profile wizard --section audience
+```
+
+MCP profile read/save/edit and offline evaluation do not create a browser.
+JSON Lines exposes the same requests inside its browser session. Keep profiles,
+`curator-profile-backups` and `curator-screenings` under the private app directory;
+other apps/users must not inherit these settings through repository defaults.
+
+`curator-screen` applies the profile to bounded requested search pages and returns
+compact rankings, exclusions, missing facts and coverage. `curator-evaluate`
+evaluates timestamped supplied snapshots offline. No full audit or automatic
+contact/send is authorized. Default screening is one native page and twenty
+results; bounds are fifty pages and one hundred returned results per request.
+Start at the requested/current native query page, deduplicate exact curator IDs
+and report coverage explicitly. Never claim the whole catalog was searched from
+a bounded sample. Native search supports up to three tags; a profile can evaluate
+more preferred tags locally. Preserve the requested native query rather than
+silently replacing it with profile tags or languages. Return compact shortlist
+and exclusion details; complete assessments and raw inputs belong in the private
+report, not repeated tool output.
+
+Priority is lexicographic and user editable; required unknown facts require
+review or explicit configured exclusion. Native last-updated
+text is an activity proxy, not independent verification of the last review date.
+Weekly regularity requires a complete recent review sample and each full week
+must meet the minimum. Lifetime totals do not establish regularity. Editorial
+quality, giveaway focus, small-indie specialization and social activity require
+actual attributed observations. A channel link alone is not active-channel proof.
+Never invent evidence to make a profile pass. Preserve raw review samples and
+full reports privately; see docs/curator-profiles.md for schemas and limitations.
+The current implementation does not crawl chronological reviews or social
+channels automatically. Supplied review samples and subjective observations
+must have an actual source and observation time; the tool attributes them but
+does not independently verify them. Do not fill evidence flags from a curator's
+marketing description, a lifetime review total or an assumption. User-confirmed
+in-game languages are configuration claims, not independently tested builds.
+
+Authenticated history/search and two-page profile screening have passed read-only
+MCP checks. Automated live sending still needs acceptance with specifically
+authorized recipients, quantities and message. Do not turn implementation,
+successful screening or the existing private profile into consent to send offers.

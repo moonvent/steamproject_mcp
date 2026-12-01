@@ -28,12 +28,15 @@ your MCP client's stdio server with an absolute path to `run.sh`:
 
 Replace `YOUR_APP_ID` with your numeric AppID in your private client configuration.
 Omit `--app` to use the private active app. Do not open another utility against the
-same browser profile. Discovery needs no Chrome session; the first `audit` tool
-call opens Chrome. Sign in manually and open Edit Store Page, then retry `audit`
-if necessary. All other tools require a successful audit first.
+same browser profile. Discovery and local profile tools need no Chrome session; the first browser
+tool opens its target page.
+Each adapter checks that page and its required controls. Sign in manually if
+needed and retry the requested tool. The full `audit` is optional and runs only
+when explicitly requested; it is not a startup prerequisite.
 
-The initial MCP interface provides 18 named tools for audits, fields, source text,
-stats/achievements, local plans, draft edits/Saves and read-only technical diffs.
+The MCP interface provides 28 named tools for audits, fields, source text,
+stats/achievements, local plans, draft edits/Saves, read-only technical diffs and
+Curator Connect history/search/offer sends.
 Calls run sequentially in one browser session. Logs go to stderr; stdout contains
 only MCP messages. Backups, AppID/language and template checks, native Save
 acknowledgement, reload verification and the publication prohibition remain in
@@ -41,6 +44,29 @@ the existing adapters. No publication tool is exposed.
 
 See [MCP workflow](docs/mcp-workflow.md) for all arguments, result formats,
 cancellation behavior, direct binary startup and offline integration checks.
+
+## Curator Connect
+
+Use `curators` for current offer history and statuses, `curator-search` for native
+name/tag/language/OS/VR filters and pagination, and `curator-send-plan` to preview
+exact recipients, copy counts and message. `curator-send` submits specifically
+authorized review-copy offers immediately through Steam. It uses private backups,
+a persistent uncertainty guard and fresh history verification. It does not enable
+the service, expire offers, change existing quantities or publish anything.
+`curators-discard` clears local uncertainty only and cannot undo a send.
+
+All five commands are also MCP tools. The real search extractor is checked;
+automated live send acceptance requires authorized recipients and message.
+See [Curator Connect workflow](docs/curator-workflow.md) for JSON examples,
+result fields, recovery and acceptance limits.
+
+Curator selection profiles are configurable per app/user. Start a local
+questionnaire with `./run.sh curator-profile wizard`, or edit one criterion with
+`./run.sh curator-profile wizard --section audience`. Profiles store priorities,
+activity/follower thresholds, cadence, genres, quality, languages and optional
+social preferences privately. `curator-screen` applies them to bounded search
+pages and explains exclusions and missing evidence. Profile/evaluation MCP tools
+work without opening Chrome. See [selection profiles](docs/curator-profiles.md).
 
 ## Open and run the project (Linux x86_64)
 
@@ -78,8 +104,9 @@ of source files and examples.
 3. If the editor does not open automatically after sign-in, click **Edit Store Page**
    on the app dashboard. The direct editor address is
    `https://partner.steamgames.com/admin/game/edit/YOUR_APP_ID`.
-4. Run `audit` in the utility terminal to check store editor tabs and report gaps.
-   Run `fields basic` to list available fields on the Basic Info tab.
+4. Call the operation for the page you need, for example `fields basic` to list
+   Basic Info fields. Run `audit` only for an explicitly requested complete
+   store-tab audit.
 
 The Steamworks store editor requires permission to access the selected app. The
 utility uses a dedicated Chrome profile and keeps the session in private storage,
@@ -95,7 +122,6 @@ cd steamproject_mcp
 In the running utility terminal:
 
 ```text
-audit
 export-localization
 ```
 
@@ -196,13 +222,13 @@ games. JSON requests can also be pasted in the interactive terminal.
 ```
 
 Each stdin line is a JSON request. Stdout contains one JSON response per line
-plus an initial `ready` event. Progress and diagnostics go to stderr. This makes
+plus an initial `ready` event. The JSON browser starts blank; the first command
+opens its target page. A full audit is optional. Progress and diagnostics go to stderr. This makes
 it possible for an assistant to audit the game, explain gaps, and fill requested
 values using the same browser session, without putting account data in prompts
 or repository files.
 
 ```json
-{"command":"audit"}
 {"command":"fields","tab":"basic"}
 {"command":"get","tab":"basic","field":"name:app[name]"}
 {"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}
@@ -560,7 +586,7 @@ python3 tools/test_localization_cli.py
 
 ## Trailers
 
-Start with `audit`, then `trailers`. The latter returns the ordered draft list in
+Call `trailers` directly. The latter returns the ordered draft list in
 `result.schema.trailers`, including exact IDs, settings, base association, country
 restrictions, thumbnail and preview URLs, readiness, processing and error state.
 Credentials and native hidden tokens are excluded. A stale upload status label

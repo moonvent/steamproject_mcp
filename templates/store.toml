@@ -2882,3 +2882,198 @@ image_type = "Library Logo"
 width = 1280
 height = 720
 rules = ["I confirm that this logo is on a transparent background", "I confirm that this capsule contains no additional text aside from the game's logo"]
+
+# Reviewed Curator Connect management page. Offer expiry and quantity edits are
+# separate immediate mutations and are not part of this adapter.
+[curators]
+origin = "https://partner.steamgames.com"
+manage_path = "/curators/manage/{app}"
+search_path = "/curators/search/{app}"
+root = ".AdminPageContent.curator_connect"
+identity = "#landingWelcome .appName"
+heading = "#landingWelcome .adminSection"
+heading_text = "Curator Connect"
+offers_table = "#curator_active_table"
+offers_sent = "#copies_sent"
+offers_available = "#copies_available"
+search_link_text = "Connect with more Curators"
+max_offers = 100
+max_copies = 5
+send_path = "/curators/send/{app}"
+search_form = "#advsearchform"
+term = "#displayform_term"
+language = "#displayform_language"
+tags = "#tags_preferred"
+advanced = "#advanced_search_ctn"
+expander = "#advanced_search_expander"
+results = "#search_results"
+result_rows = ".curator_search_table"
+offer_form = "#curatorsendform"
+offer_list = "#curatorsendform .section_content > #curator_offer"
+message = "textarea[name=curator_message]"
+send_button = "#send_button"
+message_maxlength = 1800
+term_maxlength = 64
+languages = ["all:All Languages", "english:English", "german:German", "french:French", "italian:Italian", "koreana:Korean", "spanish:Spanish - Spain", "schinese:Simplified Chinese", "tchinese:Traditional Chinese", "russian:Russian", "thai:Thai", "japanese:Japanese", "portuguese:Portuguese - Portugal", "polish:Polish", "danish:Danish", "dutch:Dutch", "finnish:Finnish", "norwegian:Norwegian", "swedish:Swedish", "hungarian:Hungarian", "czech:Czech", "romanian:Romanian", "turkish:Turkish", "arabic:Arabic", "brazilian:Portuguese - Brazil", "bulgarian:Bulgarian", "greek:Greek", "ukrainian:Ukrainian", "latam:Spanish - Latin America", "vietnamese:Vietnamese", "indonesian:Indonesian", "malay:Malay"]
+
+[curators.sources]
+AddCurator = '''
+function AddCurator( clanId, clanName, clanUrl )
+{
+	if ( $J( '#curator_offer_' + clanId ).length )
+		return;
+
+	var template = "<div class=\"row\" id=\"curator_offer_%1$s\"><div class=\"curator_offer_name\"><a href=\"%4$s\" target=\"_blank\">%2$s<\/a><\/div>\n\t\t<span class=\"quantity_label\">%3$s<\/span>\n\t\t<input type=\"hidden\" name=\"curator_id_%1$s\" value=\"%1$s\">\n\t\t<select style=\"width:48px;\" name=\"curator_quantity_%1$s\">\n\t\t<option value=\"1\">1<\/option><option value=\"2\">2<\/option><option value=\"3\">3<\/option><option value=\"4\">4<\/option><option value=\"5\">5<\/option><\/select>\n\t\t<a class=\"icon icon_delete\" style=\"vertical-align:middle;\" href=\"javascript:void(0);\" onclick=\"RemoveCurator(%1$s); return false;\"><\/a>";
+
+	var $el = $J(template.replace(/%1\$s/g, clanId)
+		.replace(/%2\$s/g, V_EscapeHTML( clanName ))
+		.replace(/%3\$s/g, "quantity")
+		.replace(/%4\$s/g, clanUrl ) );
+
+	$J('#curator_offer').append( $el );
+
+	$J( '.no_offers' ).hide();
+	$J('#curator_offer_header').show();
+	$J('#submit_section').show();
+
+	window.onbeforeunload = function() {
+		return true;
+	};
+}
+'''
+AddTag = '''
+function AddTag( $elDisplayTarget, strTagName )
+{
+	if( $elDisplayTarget.children().length > g_unMaxTags )
+		return;
+
+	var $elTagInner = $J('<div/>').text(strTagName);
+	var $elTag = $J('<div/>').addClass('tag_preferred').append( $elTagInner );
+	var $elRemoveButton = $J('<span>').click(function(){
+		$elTag.remove();
+		UpdateTagCount($J('#tags_preferred'));
+	});
+
+	$elTagInner.append($elRemoveButton);
+
+	$elDisplayTarget.append( $elTag );
+
+	UpdateTagCount($elDisplayTarget);
+}
+'''
+AjaxSearch = '''
+function AjaxSearch( page = 1 )
+{
+	ExecuteSearch( BuildSearchParams( page ) );
+}
+'''
+BuildSearchParams = '''
+function BuildSearchParams( page = 1 )
+{
+	var rgPreferredTags = [];
+	$J('#tags_preferred > .tag_preferred').each(function(i, ele){
+		rgPreferredTags.push(ele.textContent);
+	})
+
+	var rgRequiredOS = [];
+	if ( $J( '#os_windows' ).is( ":checked" ) ) { rgRequiredOS.push( "windows" ); }
+	if ( $J( '#os_mac' ).is( ":checked" ) ) { rgRequiredOS.push( "mac" ); }
+	if ( $J( '#os_linux' ).is( ":checked" ) ) { rgRequiredOS.push( "linux" ); }
+
+	return {
+		'page' : page,
+		'term' : $J( '#displayform_term' ).val(), // FIXME: defang search term?
+		'curator_search_language' : $J( '#displayform_language' ).val(),
+		'curator_search_tags' : rgPreferredTags,
+		'curator_search_os' : rgRequiredOS,
+		'content_vr' : $J( '#content_vr' ).is( ":checked" ),
+	};
+}
+'''
+ExecuteSearch = '''
+function ExecuteSearch( rgParameters )
+{
+	if ( g_ajaxInFlight )
+	{
+		g_rgQueuedParameters = rgParameters;
+		return;
+	}
+
+	// we've already loaded or are loading the parameters requested
+	if ( g_rgCurrentParameters && Object.toQueryString( g_rgCurrentParameters ) == Object.toQueryString( rgParameters ) )
+		return;
+
+	g_rgCurrentParameters = rgParameters;
+
+	g_ajaxInFlight = $J.ajax( {
+		type: "GET",
+		url: 'https://partner.steamgames.com/curators/search/{app}/results',
+		data: rgParameters,
+		success: function ( resp )
+		{
+			$J( '#search_results' ).html( resp );
+		}
+	}).always( function() {
+		SearchCompleted( )
+	});
+}
+'''
+RemoveCurator = '''
+function RemoveCurator( clanId )
+{
+	var elem = $J( '#curator_offer_' + clanId );
+	if ( elem ) { elem.remove(); }
+
+	if ( $J( '.curator_offer_name' ).length == 0 )
+	{
+		$J( '.no_offers' ).show();
+		$J('#curator_offer_header').hide();
+		$J('#submit_section').hide();
+
+		window.onbeforeunload = null;
+	}
+}
+'''
+SearchCompleted = '''
+function SearchCompleted( )
+{
+	g_ajaxInFlight = null;
+	if ( g_rgQueuedParameters )
+	{
+		ExecuteSearch( g_rgQueuedParameters );
+		g_rgQueuedParameters = null;
+	}
+}
+'''
+SearchPage = '''
+function SearchPage( page )
+{
+	AjaxSearch( page );
+}
+'''
+ToggleAdvancedSearch = '''
+function ToggleAdvancedSearch(bShow)
+{
+	if (bShow) {
+		$J('#advanced_search_ctn').show();
+		$J('#advanced_search_expander').hide();
+	} else {
+		$J('#advanced_search_ctn').hide();
+		$J('#advanced_search_expander').show();
+	}
+}
+'''
+UpdateTagCount = '''
+function UpdateTagCount( elTarget )
+{
+	if( elTarget.children().length >= g_unMaxTags )
+	{
+		$J('#app_tag_form').hide();
+	}
+	else
+	{
+		$J('#app_tag_form').show();
+	}
+	AjaxSearch();
+}
+'''

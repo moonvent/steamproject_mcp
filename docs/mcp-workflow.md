@@ -36,12 +36,14 @@ The wrapper manages only its own driver process.
 
 Initialization and `tools/list` do not open Chrome or contact Steam. They do load
 the private app configuration and initialize the private journal. The wrapper
-starts ChromeDriver before the server. The first `audit` call opens Chrome using
-the existing persistent private profile. Sign in manually, complete Steam Guard
-and open Edit Store Page. An audit during sign-in can fail; retry it after the
-editor is ready. Login/Steam Guard pages are excluded from screenshots/video.
-Every other tool is blocked until an audit succeeds. A failed subsequent audit
-requires another successful audit before other tools can run.
+starts ChromeDriver before the server. The first browser tool opens Chrome using the
+existing persistent private profile and goes directly to its target page. Store
+field operations open the store editor; adapters such as stats and Curator Connect
+navigate to their own pages. Private profile/questionnaire/evaluation tools do not open Chrome or contact Steam.
+There is no automatic tour of store tabs and no audit
+gate. Sign in manually if needed and retry the requested operation. Login/Steam
+Guard pages are excluded from screenshots/video. The optional `audit` command
+visits all store tabs only when a complete audit is explicitly requested.
 
 There is one fixed AppID, browser and pending-edit state for the server lifetime.
 Changing the config AppID is rejected before operations; start another server to
@@ -72,6 +74,16 @@ keep these outside the repository.
 
 | Tool | Arguments | Result inside `result` |
 | --- | --- | --- |
+| `curator-profile` | Optional `profile` | Private profile and structured questionnaire; no browser. |
+| `curator-profile-save` | `profile`, complete `definition` | Validate, back up, save and select a private profile; no remote writes. |
+| `curator-profile-edit` | Optional `profile`, `section`, `changes` | Patch one criterion or priority/general settings only. |
+| `curator-evaluate` | `snapshots`, optional `profile`, `evidence`, `limit`, `include_excluded` | Offline attributed evaluation and private report. |
+| `curator-screen` | Optional `profile`, `query`, `pages`, `limit`, `evidence`, `include_excluded` | Bounded native search and ranked shortlist with reasons/coverage. |
+| `curators` | `{}` | Native offer history, counters, exact quantities and raw status/date text. |
+| `curator-search` | Optional complete `query`, `include_options: bool` | Native paged curator search, effective filters and filter choices. |
+| `curator-send-plan` | `definition: CuratorDefinition` | Exact recipients/message preview without filling or submission. |
+| `curator-send` | `definition: CuratorDefinition` | Immediate authorized review-copy offers, private backups and fresh history verification. |
+| `curators-discard` | `{}` | Inspect history and clear local uncertainty; cannot undo a send. |
 | `audit` | `{}` | Store tab audit, gaps and applicable manual actions; does not include technical schemas. |
 | `fields` | `tab: string` | Stable references, emptiness, options, control metadata and recipe review status; use `get` for values. |
 | `get` | `tab: string`, `field: string` | `field` and current JSON `value`. |
@@ -93,7 +105,8 @@ keep these outside the repository.
 
 Use the stable `field` reference returned by `fields`, with `template_reviewed`
 true for writes. `value` must match the native control type. Unsupported widgets
-remain unsupported. Tab keys come from audit, for example `basic`/`description`.
+remain unsupported. Use the documented tab key, for example `basic` or
+`description`; a full audit is not needed to select the relevant tab.
 Text reads and edits use the language in the private config; the existing adapters
 validate language and page identity.
 
@@ -106,9 +119,23 @@ maps, `permission`, `hidden` and optional `progress` (`stat`, `min`, `max`). Lan
 maps patch supplied languages and preserve others. A new achievement needs English
 name and description. A linked progress stat must already exist.
 
+Private configurable profiles, questionnaire and evidence-aware ranking are
+documented in [selection profiles](curator-profiles.md).
+
+Curator definitions and complete filters are documented in the
+[Curator Connect workflow](curator-workflow.md). Sending immediately grants playable
+review-copy offers and requires specifically authorized recipients, quantities
+and message. It is not a store draft Save; no extra `save` is needed. A request
+to implement/test the adapter does not authorize live sends. The persistent
+uncertainty guard blocks retries after errors or lost responses. Native offer
+quantities/history are verified after reload; management does not expose saved
+message text. Live send acceptance remains pending authorized content.
+
 ## Draft workflow and safety
 
-Start with `audit`, then `fields`/`get` or the complete `stats`/`achievements` reads.
+Start with `fields`/`get` for the relevant store tab, or call the requested
+adapter directly, such as `stats`, `achievements` or `curators`. Each operation
+validates its own page. Use `audit` only for an explicitly requested full store audit.
 Only enter specifically authorized, concrete values; never infer gameplay,
 contact details, hardware requirements or language support from empty inputs.
 
@@ -154,11 +181,11 @@ Unsaved input may be lost; save/discard explicitly before disconnecting. Forcefu
 process termination can still interrupt work, so inspect drafts/evidence afterward.
 Never infer a failed or absent client response means a remote mutation did not occur.
 
-Adapter failures, invalid arguments and missing initial audit produce
+Adapter failures and invalid arguments produce
 `isError: true` with structured/text content:
 
 ```json
-{"ok": false, "error": "Call audit successfully before other tools"}
+{"ok": false, "error": "Invalid tool arguments: missing field `tab`"}
 ```
 
 Unknown tools, invalid pagination cursors and malformed MCP requests produce
@@ -173,12 +200,13 @@ cargo test
 cargo clippy -- -D warnings
 cargo build
 python3 tools/test_mcp_stdio.py
+python3 tools/test_curator_profiles_cli.py
 ./run.sh --headless
 cargo package --list --allow-dirty
 ```
 
 The SDK client tests cover negotiation, discovery, successful adapter dispatch,
-strict input routing, errors, audit gating, serialization, cancellation and
+strict input routing, errors, direct dispatch without a full audit, serialization, cancellation and
 shutdown. A fake backend checks concurrency without touching Steam. The subprocess
 test checks the actual binary's stdio, legacy client negotiation, schemas, input
 errors, lazy browser creation, a refused WebDriver connection and EOF cleanup.
