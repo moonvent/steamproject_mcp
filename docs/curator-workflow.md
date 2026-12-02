@@ -90,8 +90,18 @@ restrictions, or the supplied complete `search`. Offer history is read in a
 separate tab so the search page and its list stay intact; curators with existing
 offers, already listed curators and an exhausted quota are rejected.
 
-Nothing is sent and no remote state changes. The list stays on the page; remove a
-row with the native delete icon.
+Nothing is sent and no remote state changes. The list stays on the page.
+
+```json
+{"command":"curator-copies","curator_id":"101","expected_name":"Example Reviewer","copies":2}
+{"command":"curator-remove","curator_id":"101","expected_name":"Example Reviewer"}
+```
+
+`curator-copies` changes one listed row's native quantity select (1..5);
+`curator-remove` calls the row's own native delete handler after checking that
+its icon is bound to that row. Both require the search page with the list already
+open (they never navigate, which would lose the list), verify that only that row
+changed and that the message is unchanged, and send nothing.
 
 ```json
 {"command":"curator-message","message":"Please consider Example Game for review. Thank you for your time."}

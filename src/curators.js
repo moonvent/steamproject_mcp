@@ -191,6 +191,16 @@ if(mode==='quantity') {
     if(q.value!==String(value.copies))fail('quantity readback');
     return {selected:selected()};
 }
+if(mode==='remove') {
+    const id=String(value.curator_id);
+    if(!/^[1-9]\d*$/.test(id)||!current.some(c=>c.curator_id===id))fail('list row');
+    // The row's own delete icon must call the reviewed native handler for this row.
+    const icon=one(one(offerList,'#curator_offer_'+id),'a.icon_delete');
+    if(icon.getAttribute('onclick')!=='RemoveCurator('+id+'); return false;')fail('delete control');
+    window.RemoveCurator(Number(id));
+    if(selected().some(c=>c.curator_id===id))fail('removal readback');
+    return {selected:selected()};
+}
 if(mode==='recover') {
     const expected=value.recipients;
     if(current.length>expected.length || current.some((r,i)=>r.curator_id!==expected[i].curator_id||r.expected_name!==expected[i].expected_name||r.copies!==expected[i].copies)

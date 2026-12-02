@@ -10,7 +10,8 @@ Later the same day: `curator-contacts` (1..50 IDs) reads public About pages and
 community group summaries for published curator emails, no browser. Search
 accepts Steam's omission of curators that already have the game
 (`hidden_existing_offers`) and can leave an unreadable results page;
-`curator-message` types a message for an Add to List list without sending. MCP
+`curator-message` types a message for an Add to List list without sending;
+`curator-copies` / `curator-remove` edit one row of that list. MCP
 exposes 33 tools.
 First live outreach: list built with curator-add, message typed with
 curator-message, Send pressed manually by the user, history verified afterwards.

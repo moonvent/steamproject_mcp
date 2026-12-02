@@ -136,6 +136,15 @@ enum Request {
     CuratorMessage {
         message: String,
     },
+    CuratorCopies {
+        curator_id: String,
+        expected_name: String,
+        copies: u32,
+    },
+    CuratorRemove {
+        curator_id: String,
+        expected_name: String,
+    },
     Curators,
     CuratorSearch {
         query: Option<curators::Query>,
@@ -637,6 +646,8 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             "curator-classify" => &["command", "set", "remove"],
             "curator-add" => &["command", "curator_id", "expected_name", "copies", "search"],
             "curator-message" => &["command", "message"],
+            "curator-copies" => &["command", "curator_id", "expected_name", "copies"],
+            "curator-remove" => &["command", "curator_id", "expected_name"],
             "graphical-asset-plan" | "graphical-asset-upload" => &["command", "assets"],
             "event-attach" | "event-open" => &["command", "event_id"],
             "event-plan" | "event-fill" | "event-save" => &["command", "definition"],
@@ -794,6 +805,8 @@ async fn handle(
             | Request::CuratorScreen { .. }
             | Request::CuratorAdd { .. }
             | Request::CuratorMessage { .. }
+            | Request::CuratorCopies { .. }
+            | Request::CuratorRemove { .. }
             | Request::CuratorSendPlan { .. }
             | Request::CuratorSend { .. }
             | Request::CuratorsDiscard
@@ -1075,6 +1088,24 @@ async fn handle(
         Request::CuratorMessage { message } => {
             curators::fill_message(driver, config.app_id, &message).await
         }
+        Request::CuratorCopies {
+            curator_id,
+            expected_name,
+            copies,
+        } => {
+            curators::edit_list(
+                driver,
+                config.app_id,
+                &curator_id,
+                &expected_name,
+                Some(copies),
+            )
+            .await
+        }
+        Request::CuratorRemove {
+            curator_id,
+            expected_name,
+        } => curators::edit_list(driver, config.app_id, &curator_id, &expected_name, None).await,
         Request::EventOpen { event_id } => {
             ensure!(
                 !events::guard(config.app_id)?.exists()
@@ -1297,7 +1328,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curator-reviews (JSON)","curator-contacts (JSON)","curator-classify (JSON)","curator-add (JSON)","curator-message (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curator-reviews (JSON)","curator-contacts (JSON)","curator-classify (JSON)","curator-add (JSON)","curator-message (JSON)","curator-copies (JSON)","curator-remove (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(

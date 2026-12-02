@@ -81,6 +81,8 @@ keep these outside the repository.
 | `curator-screen` | Optional `profile`, `query`, `pages`, `limit`, `evidence`, `include_excluded`, `read_reviews` | Bounded native search and ranked shortlist with reasons/coverage; `read_reviews` (0..30) adds public review lists of the top candidates. |
 | `curator-classify` | Optional `set` (classifications), `remove` (IDs) | Private per-app unsuitable/disputed/suitable list applied by screening; empty arguments read it. |
 | `curator-add` | `curator_id`, `expected_name`, optional `copies`, `search` | Native Add to List for one curator with list readback; sends nothing. |
+| `curator-copies` | `curator_id`, `expected_name`, `copies` | Changes one listed row's copies (1..5) in the unsaved list; verifies only that row changed; sends nothing. |
+| `curator-remove` | `curator_id`, `expected_name` | Removes one row from the unsaved list through its native delete handler; verifies the rest; sends nothing. |
 | `curator-message` | `message` | Types the message into the empty native field of a list built with `curator-add`; verifies readback; never sends. |
 | `curator-reviews` | `curator_id`, optional `window_days` | One curator's public recommendation list: dates, types, disclosures, texts, volume and lifetime negative share; no browser. |
 | `curator-contacts` | `curator_ids` (1..50) | Emails curators published on their About page or community group summary, with where each was found, plus their external links; no browser, never contacts anyone. |

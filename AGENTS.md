@@ -585,7 +585,8 @@ unsuitable (excluded) for curators that are not reviewers or cover an unrelated
 niche, disputed (shown separately) when fit is unclear. Give a concrete reason
 and source; the user decides disputed cases. `curator-add` only clicks the native
 Add to List control and verifies the unsaved list; it never sends, and it does
-not authorize a later Send. `curator-message` only types a message into the
+not authorize a later Send. `curator-copies` and `curator-remove` change or
+remove one row of that unsaved list without navigating. `curator-message` only types a message into the
 empty native field of such a list and verifies readback; the user presses Send.
 Supplied review samples and subjective observations
 must have an actual source and observation time; the tool attributes them but
@@ -618,6 +619,9 @@ accepted live; the user prefers to press Send personally.
   list, keep the utility running until the user has sent, and keep the ordered
   recipients (ID, copies, exact name, optional search term) in a private file so
   the list can be rebuilt with one script.
+- To change copies or drop a recipient, use `curator-copies` or `curator-remove`
+  on the open list instead of restarting and rebuilding it. Send English and
+  other-language messages as separate lists, because one Send carries one message.
 - Steam omits curators that already have the game from search results behind an
   exact note; `pagination.hidden_existing_offers` reports them. After a send,
   those curators no longer appear in search at all.

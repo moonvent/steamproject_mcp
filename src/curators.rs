@@ -521,6 +521,110 @@ pub async fn fill_message(driver: &WebDriver, app: u32, message: &str) -> Result
     }))
 }
 
+/// One row of the unsaved native list built with curator-add.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListRowRequest {
+    /// Exact curator ID of a row in the unsaved list.
+    pub curator_id: String,
+    /// Exact name shown in that row.
+    pub expected_name: String,
+}
+
+/// New copies for one row of the unsaved native list.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CopiesRequest {
+    /// Exact curator ID of a row in the unsaved list.
+    pub curator_id: String,
+    /// Exact name shown in that row.
+    pub expected_name: String,
+    /// New copies for this row, 1..5.
+    pub copies: u32,
+}
+
+/// Change copies of one listed curator, or remove it (copies None), through the
+/// native quantity select or RemoveCurator handler. Never sends or navigates:
+/// leaving the search page would lose the unsaved list.
+pub async fn edit_list(
+    driver: &WebDriver,
+    app: u32,
+    curator_id: &str,
+    expected_name: &str,
+    copies: Option<u32>,
+) -> Result<Value> {
+    ensure!(
+        crate::curator_profiles::valid_curator(curator_id)
+            && !expected_name.is_empty()
+            && copies.is_none_or(|n| (1..=5).contains(&n)),
+        "Supply an exact curator ID/name from the unsaved list and 1..5 copies"
+    );
+    ensure!(
+        !guard(app)?.exists(),
+        "Inspect offers and private backups before curators-discard; an uncertain send must not be retried"
+    );
+    let p = recipe()?;
+    let url = driver.current_url().await?;
+    ensure!(
+        url.origin().ascii_serialization() == p.origin
+            && url.path() == p.search_path.replace("{app}", &app.to_string()),
+        "Open the Curator Connect search page with a list built by curator-add first"
+    );
+    wait(driver, app, false).await?;
+    let before = run(driver, app, "selection", Value::Null).await?;
+    let rows = before["selected"]
+        .as_array()
+        .context("Missing selected list")?;
+    let index = rows
+        .iter()
+        .position(|r| r["curator_id"] == curator_id)
+        .context("This curator is not in the unsaved list")?;
+    ensure!(
+        rows[index]["expected_name"] == expected_name,
+        "The listed name differs; read the current list first"
+    );
+    let mut expected = rows.clone();
+    match copies {
+        Some(n) => {
+            run(
+                driver,
+                app,
+                "quantity",
+                json!({"curator_id":curator_id,"copies":n}),
+            )
+            .await?;
+            expected[index]["copies"] = json!(n);
+        }
+        None => {
+            run(driver, app, "remove", json!({"curator_id":curator_id})).await?;
+            expected.remove(index);
+        }
+    }
+    let after = run(driver, app, "selection", Value::Null).await?;
+    ensure!(
+        after["selected"] == json!(expected) && after["message"] == before["message"],
+        "Native list after the change differs from the expected recipients; inspect the page"
+    );
+    crate::recording::checkpoint(
+        driver,
+        app,
+        if copies.is_some() {
+            "curators-copies"
+        } else {
+            "curators-remove"
+        },
+    )
+    .await?;
+    Ok(json!({
+        "app_id": app,
+        "changed": {"curator_id": curator_id, "expected_name": expected_name, "copies": copies, "removed": copies.is_none()},
+        "selected": after["selected"],
+        "message": after["message"],
+        "sent": false,
+        "note": "Only the unsaved native list changed; nothing was sent.",
+    }))
+}
+
 /// One curator to put into the native send list with its "Add to List" control.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -594,7 +698,7 @@ pub async fn add_to_list(driver: &WebDriver, app: u32, r: &AddRequest) -> Result
         .clone();
     ensure!(
         !before.iter().any(|s| s["curator_id"] == r.curator_id),
-        "This curator is already in the list"
+        "This curator is already in the list; use curator-copies to change its copies"
     );
     ensure!(
         history["offers_available"]
@@ -655,7 +759,7 @@ pub async fn add_to_list(driver: &WebDriver, app: u32, r: &AddRequest) -> Result
         "message_empty": after["message"] == "",
         "offers_available": history["offers_available"],
         "sent": false,
-        "note": "Only the unsaved native list changed; nothing was sent. Further searches keep this list. Remove rows with the native delete icon; Send stays a separate action.",
+        "note": "Only the unsaved native list changed; nothing was sent. Further searches keep this list. curator-copies and curator-remove edit rows; Send stays a separate action.",
     }))
 }
 pub async fn discard(driver: &WebDriver, app: u32) -> Result<Value> {
@@ -886,6 +990,42 @@ pub async fn smoke(driver: &WebDriver) -> Result<()> {
     ensure!(
         escaped["selected"] == listed && escaped["curators"][0]["curator_id"] == "102",
         "Search could not leave an unreadable results page"
+    );
+    // Rows are removed only through their own reviewed delete control.
+    crate::templates::unique(driver, "#AddCuratorBtn_102")
+        .await?
+        .click()
+        .await?;
+    driver
+        .execute(
+            "document.querySelector('#curator_offer_101 a.icon_delete').setAttribute('onclick','RemoveCurator(102); return false;')",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        run(driver, 42, "remove", json!({"curator_id":"101"}))
+            .await
+            .is_err(),
+        "A changed delete control was accepted"
+    );
+    driver
+        .execute(
+            "document.querySelector('#curator_offer_101 a.icon_delete').setAttribute('onclick','RemoveCurator(101); return false;')",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        run(driver, 42, "remove", json!({"curator_id":"999"}))
+            .await
+            .is_err(),
+        "Removal of an unlisted curator was accepted"
+    );
+    let removed = run(driver, 42, "remove", json!({"curator_id":"101"})).await?["selected"].clone();
+    ensure!(
+        removed.as_array().is_some_and(|a| a.len() == 1)
+            && removed[0]["curator_id"] == "102"
+            && removed[0]["copies"] == 1,
+        "Native removal changed other rows"
     );
     driver.execute("window.onbeforeunload=null", vec![]).await?;
     Ok(())

@@ -276,6 +276,18 @@ fn tools() -> Vec<Spec> {
             "Unchanged list, typed message and sent:false.",
             false,
         ),
+        spec::<crate::curators::CopiesRequest>(
+            "curator-copies",
+            "Change the copies (1..5) of one curator already in the unsaved Curator Connect list through its native quantity select, and verify that only that row changed. Stays on the search page so the list is kept. Sends nothing.",
+            "Changed row, complete unsaved list, unchanged message and sent:false.",
+            false,
+        ),
+        spec::<crate::curators::ListRowRequest>(
+            "curator-remove",
+            "Remove one curator from the unsaved Curator Connect list through the row's native delete handler, and verify that only that row disappeared. Stays on the search page so the list is kept. Sends nothing.",
+            "Removed row, remaining unsaved list, unchanged message and sent:false.",
+            false,
+        ),
         spec::<Empty>(
             "curators",
             "Read Curator Connect's native offer history and limits. Returns offered/remaining copies, derived accepted counts, raw dates and native status text. Does not send, expire or change offers.",
@@ -703,6 +715,10 @@ mod tests {
                 "curator-contacts" => json!({"curator_ids":["101"]}),
                 "curator-add" => json!({"curator_id":"101","expected_name":"Example Reviewer"}),
                 "curator-message" => json!({"message":"Please consider this example game."}),
+                "curator-copies" => {
+                    json!({"curator_id":"101","expected_name":"Example Reviewer","copies":2})
+                }
+                "curator-remove" => json!({"curator_id":"101","expected_name":"Example Reviewer"}),
                 "fields" => json!({"tab":"basic"}),
                 "get" => json!({"tab":"basic","field":"name:app[name]"}),
                 "set" => json!({"tab":"basic","field":"name:app[name]","value":"Example Game"}),
