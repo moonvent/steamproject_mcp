@@ -1,5 +1,24 @@
 # Leaderboard creation
 
+## Overview
+
+`leaderboards` reads configuration from the separate native Leaderboards page,
+without player scores. `leaderboard-plan` previews a complete definition;
+`leaderboard-create` creates it immediately, with private backups, native
+acknowledgement and full-list verification after reload. There is no extra Save.
+
+```json
+{"command":"leaderboards"}
+{"command":"leaderboard-plan","definition":{"newName":"example_score","display_name":"Example Score","sortmethod":"2","displaytype":"1","onlytrustedwrites":"0","onlyfriendsreads":"0","onlyusersinsameparty":"0","limitglobaltopentries":0,"limitrangearounduser":0}}
+```
+
+Use the same definition with `leaderboard-create` only for requested content.
+All settings are explicit; plan does not submit. An uncertain operation blocks
+writes until current state and private backups are inspected, followed by
+`leaderboards-discard`. Discard does not undo creation. No update, deletion,
+reset, score editing or publication support. The procedure and acceptance
+limits follow below.
+
 The demonstrated path is the app landing page, Edit Steamworks Settings,
 Leaderboards, the Add a leaderboard form, then Create. Create sends the native
 form immediately through SubmitCreateLeaderboard and POST /apps/editleaderboard/{app}.

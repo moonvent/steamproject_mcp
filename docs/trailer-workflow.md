@@ -26,7 +26,7 @@ list, preserves unrelated trailers and downloads the saved thumbnail.
 
 Use trailers and trailer-plan first. trailer-upload creates a new record;
 trailer-configure changes an existing record by the exact ID returned by trailers.
-See README for requests, input limits and recovery commands. A private persistent
+See [trailers](trailers.md) for requests, input limits and recovery commands. A private persistent
 failure guard prevents blind retries, including after restarting the utility.
 Discard only clears that guard and does not undo remote changes.
 

@@ -132,7 +132,7 @@ checking that no achievement links to it. It backs up both schemas and verifies
 that only the named stat disappeared. The native stat deletion has no confirmation
 dialog; discard cannot undo it. Remove authorized linked achievements first.
 Individual icon clearing, sets, bulk import and publication are not
-supported. See README for request fields and complete replacement/patch semantics.
+supported. See docs/stats-achievements.md for request fields and complete replacement/patch semantics.
 
 ### Reading the full schema for another agent
 
@@ -286,7 +286,7 @@ Native acknowledgement and queue state after reload establish submission; saved
 notes are not exposed on the landing page for independent readback. Do not claim
 notes persistence beyond native submission. Credentials in notes/artifacts must
 stay private. No resubmission, cancellation, store-page review submission or
-publication adapter is provided. See README for request fields and acceptance.
+publication adapter is provided. See docs/review-and-diff.md for request fields and acceptance.
 
 ## Read-only pre-publication diff
 
@@ -307,7 +307,7 @@ No pending local store/schema edits may exist before this navigation.
 
 This adapter covers the demonstrated technical settings diff only. Do not claim
 coverage of store-page text, assets, trailers, pricing or other publishing scopes.
-See README for the command and result fields. Keep screenshots/journal enabled.
+See docs/review-and-diff.md for the command and result fields. Keep screenshots/journal enabled.
 
 ## Reading tags
 
@@ -353,7 +353,7 @@ rejected. Never delete another record just to test the adapter. The local fixtur
 checks native confirmation, cancellation and rejection of an unexpected dialog.
 Replacement, reordering, base/country editing and publication are unsupported.
 Native conversion state "published" means video readiness and
-does not establish store-page publication. See README and docs/trailer-workflow.md.
+does not establish store-page publication. See docs/trailers.md and docs/trailer-workflow.md.
 
 ## Installation client icons
 
@@ -395,7 +395,7 @@ Unicode dashes. Preserve raw backups and exported source files unchanged.
 
 ## Translation jobs
 
-Use `translate-localization --help` and README for provider/model selection.
+Use `translate-localization --help` and docs/localization.md for provider/model selection.
 Translate only languages present in the fresh export. Each fresh CLI agent gets
 one target language, with sequential execution and private artifacts. Do not
 supply the browser profile or Steam credentials to translators. Preserve original
@@ -433,7 +433,7 @@ display format or restrictions. No pending store/schema edits may exist. After
 uncertain creation inspect the current list and leaderboard-backups before
 leaderboards-discard, which only clears the local guard and cannot undo creation.
 Never retry blindly. Update, rename, delete, reset, player score operations and
-publication are unsupported. See docs/leaderboard-workflow.md and README.
+publication are unsupported. See docs/leaderboard-workflow.md.
 
 ## Event drafts and event localization
 
@@ -470,7 +470,7 @@ Use graphical-assets for fresh English base artwork reads, graphical-asset-plan
 with explicit assets (slot, file, rules_confirmed), then graphical-asset-upload
 for requested replacements. Review the exact returned native rules against the
 source images before setting rules_confirmed true. Nine base slots and exact PNG
-dimensions are documented in README. Existing slots must be present; screenshots,
+dimensions are documented in docs/artwork.md. Existing slots must be present; screenshots,
 localized artwork, overrides and deletion have no adapters here.
 
 The adapter selects base assets, prepares native previews, explicitly selects each

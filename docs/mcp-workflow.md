@@ -116,7 +116,7 @@ Text reads and edits use the language in the private config; the existing adapte
 validate language and page identity.
 
 `Stat` and `Achievement` use the same definitions as the JSON interface; see the
-[README](../README.md#stats-and-achievements) for full settings and synthetic
+[stats and achievements](stats-achievements.md) for full settings and synthetic
 examples. Their nested JSON schemas are included in `tools/list`. A stat requires
 `api_name`, `type`, `display_name`, and the complete desired applicable settings.
 Achievement definitions include `api_name`, localized `display_name`/`description`

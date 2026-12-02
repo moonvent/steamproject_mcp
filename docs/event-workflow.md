@@ -1,5 +1,28 @@
 # Event drafts and localization
 
+## Overview
+
+Regular Update events have a separate Community editor. Use `event-open` to open
+the reviewed new-event chooser, supply `event_id` to open a saved editor, or use
+`event-attach` to select an existing tab, then
+`event-read`, `event-plan` and `event-save`. `event-fill` takes the same definition
+and leaves the fields ready for manual continuation without Save or reload;
+keep the tab open and save manually before another automated patch. Saves create or
+update unpublished drafts, preserve other languages and artwork, verify after a
+fresh load and return the public URL from the Publish tab without publishing.
+`event-url` retrieves that URL independently. Visibility settings cover the store,
+library overview/detail and explicitly chosen Spotlight featuring.
+
+`event-export-localization` writes normalized private event JSON.
+`translate-event-localization --event-id EVENT_ID --file FILE --list` lists target
+languages; omit `--list` and select the provider/model to translate. Native event
+CSV in Language per row format is also supported, preserving its original and
+writing a translated CSV for manual import. `event-import-plan` / `event-import`
+apply completed jobs through native text setters and verified draft Save.
+Publication and artwork uploads remain manual. See
+the sections below for commands, identity requirements, backup/retry rules
+and acceptance limitations.
+
 Regular Update events use the Steam Community editor, separately from the store
 page editor. `event-open` opens a new tab and selects A Game Update, then Regular
 Update through reviewed native choices. It reuses one existing unsaved editor or

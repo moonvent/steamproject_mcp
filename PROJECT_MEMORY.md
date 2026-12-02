@@ -15,6 +15,11 @@ exposes 33 tools.
 First live outreach: list built with curator-add, message typed with
 curator-message, Send pressed manually by the user, history verified afterwards.
 See the AGENTS.md section "Curator outreach: lessons from the first live run".
+README was restructured as a short MCP-first overview (tool table, install,
+client setup, safety model); detailed sections moved verbatim to
+docs/store-editing.md, stats-achievements.md, localization.md, trailers.md,
+artwork.md and review-and-diff.md, with leaderboard/event summaries prepended to
+their workflow docs. Older notes saying "see README" now refer to those files.
 Same day: `curator-classify` (private unsuitable/disputed/suitable list applied
 by screening) and `curator-add` (native Add to List with readback, no send); MCP
 exposes 31 tools. Searches keep a nonempty list when it reads back unchanged.
