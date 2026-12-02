@@ -77,6 +77,29 @@ against the source dimensions and duration (within 0.25 s).
 Uploaded media appears on the store page only where the description references
 the group and after the user publishes the store page manually.
 
+## Referencing a group in the description
+
+The native "copy name to clipboard" control copies the group reference
+(`{STEAM_APP_IMAGE}/extras/<group>`, no extension), and the plain editor's image
+button inserts `[img]` and `[/img]`. The full form is therefore:
+
+```text
+[img]{STEAM_APP_IMAGE}/extras/<group>[/img]
+```
+
+Every language has its own description text, so the reference must be inserted
+into each translated description for Steam to show that language's version.
+After a draft Save the widget's `data-props` `assets_list` lists, per language,
+the asset references the saved description uses; this is native evidence that
+the reference was recognized.
+
+Per-language text edits use the existing description workflow: set `language`
+in the private store config, `pull`, edit the pulled BBCode file, review `plan`,
+then `fill` and `save`. The localization import adapter rejects a job when a
+translated language leaves a field blank that the source language fills (for
+example an English-only legal notice), so it does not fit edits of existing
+translations in that situation.
+
 ## Failures
 
 A failure before the Upload click clears the native queue and leaves no guard.
