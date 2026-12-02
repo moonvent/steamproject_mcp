@@ -1033,6 +1033,66 @@ suffix = "description"
 tag = "form"
 
 # Reviewed native Client Images multipart forms and upload callback.
+# Reviewed native "Upload Custom Images" widget on the Description tab.
+# Files named <group>_<steam language>.<ext> join one localized asset group.
+# Upload stores converted media immediately; the description text is unchanged.
+[description_media]
+widget = "[data-featuretarget='storeadmin-app-extraassetslist']"
+nav_id = "FeatureTarget_storeadmin-app-extraassetslist"
+drop_zone = ".DragAndDropContainer"
+file_input = "form > input[type='file']"
+input_accept = "image/png, image/jpeg, image/gif, image/webp"
+language_select = "#app_content_short_description__select"
+asset_prefix = "{STEAM_APP_IMAGE}/extras/"
+upload_text = "Upload"
+clear_text = "Clear"
+endpoint_prefix = "/admin/game/"
+uploader_methods = ["GetUploadImages", "ClearImages", "DeleteUploadImage", "AddImageForLanguage", "UploadAllImages"]
+extensions = ["mp4", "webm"]
+max_seconds = 12.0
+max_bytes = 200000000
+max_files = 40
+
+[description_media.endpoints]
+strGetExtraAssets = "ajaxgetextraassets"
+strGetUploadUrlForAsset = "ajaxgetuploadurlforasset"
+strBeginConvert = "ajaxbeginconvertassetasync"
+strCheckConvertStatus = "ajaxcheckconvertassetsstatus"
+strCompleteConvert = "ajaxtrytocompleteconvertasset"
+
+# Native ELanguage IDs observed in the uploader's language dropdown (2026-12-02).
+[description_media.language_ids]
+english = 0
+german = 1
+french = 2
+italian = 3
+koreana = 4
+spanish = 5
+schinese = 6
+tchinese = 7
+russian = 8
+thai = 9
+japanese = 10
+portuguese = 11
+polish = 12
+danish = 13
+dutch = 14
+finnish = 15
+norwegian = 16
+swedish = 17
+hungarian = 18
+czech = 19
+romanian = 20
+turkish = 21
+brazilian = 22
+bulgarian = 23
+greek = 24
+ukrainian = 26
+latam = 27
+vietnamese = 28
+indonesian = 30
+malay = 31
+
 [client_images]
 path = "/apps/clientimages/{app}"
 root = "#appFrame"

@@ -61,7 +61,7 @@ def main():
                 send({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
                 listed = request('tools/list', {})['result']
                 tools = {tool['name']: tool for tool in listed['tools']}
-                assert len(tools) == 35
+                assert len(tools) == 39
                 assert {'audit', 'fields', 'get', 'stats', 'achievements', 'set',
                         'save', 'stat-plan', 'achievement-plan', 'schema-save',
                         'curators', 'curator-search', 'curator-send-plan', 'curator-send',
@@ -105,7 +105,7 @@ def main():
                 assert call('stats', {})['result']['isError'] is True
                 assert call('audit', {})['result']['isError'] is True
                 # Tool failures leave the protocol and discovery usable.
-                assert len(request('tools/list', {})['result']['tools']) == 35
+                assert len(request('tools/list', {})['result']['tools']) == 39
                 process.stdin.close()
                 assert process.wait(timeout=15) == 0
                 assert process.stdout.read() == '', 'Unexpected non-protocol stdout'

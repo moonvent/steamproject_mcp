@@ -20,6 +20,7 @@ pub struct Templates {
     pub achievement_icons: Option<AchievementIcons>,
     pub tag_wizard: Option<TagWizard>,
     pub client_images: Option<ClientImages>,
+    pub description_media: Option<DescriptionMedia>,
     pub graphical_assets: Option<GraphicalAssets>,
     pub trailers: Option<Trailers>,
     pub pending_diff: Option<PendingDiff>,
@@ -157,6 +158,27 @@ pub struct Trailers {
     pub categories: BTreeMap<String, String>,
     pub languages: Vec<String>,
     pub sources: BTreeMap<String, String>,
+}
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DescriptionMedia {
+    pub widget: String,
+    pub nav_id: String,
+    pub drop_zone: String,
+    pub file_input: String,
+    pub input_accept: String,
+    pub language_select: String,
+    pub asset_prefix: String,
+    pub upload_text: String,
+    pub clear_text: String,
+    pub endpoint_prefix: String,
+    pub endpoints: BTreeMap<String, String>,
+    pub language_ids: BTreeMap<String, u32>,
+    pub uploader_methods: Vec<String>,
+    pub extensions: Vec<String>,
+    pub max_seconds: f64,
+    pub max_bytes: u64,
+    pub max_files: usize,
 }
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -596,6 +618,49 @@ pub fn parse(text: &str) -> Result<Templates> {
             );
         }
         ensure!(p.sources.len() == 28, "Unexpected trailer handlers");
+    }
+    if let Some(p) = &t.description_media {
+        let endpoints: Vec<(&str, &str)> = p
+            .endpoints
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        ensure!(
+            p.widget == "[data-featuretarget='storeadmin-app-extraassetslist']"
+                && p.nav_id == "FeatureTarget_storeadmin-app-extraassetslist"
+                && p.drop_zone == ".DragAndDropContainer"
+                && p.file_input == "form > input[type='file']"
+                && p.input_accept == "image/png, image/jpeg, image/gif, image/webp"
+                && p.language_select == "#app_content_short_description__select"
+                && p.asset_prefix == "{STEAM_APP_IMAGE}/extras/"
+                && p.upload_text == "Upload"
+                && p.clear_text == "Clear"
+                && p.endpoint_prefix == "/admin/game/"
+                && endpoints
+                    == [
+                        ("strBeginConvert", "ajaxbeginconvertassetasync"),
+                        ("strCheckConvertStatus", "ajaxcheckconvertassetsstatus"),
+                        ("strCompleteConvert", "ajaxtrytocompleteconvertasset"),
+                        ("strGetExtraAssets", "ajaxgetextraassets"),
+                        ("strGetUploadUrlForAsset", "ajaxgetuploadurlforasset"),
+                    ]
+                && p.uploader_methods
+                    == [
+                        "GetUploadImages",
+                        "ClearImages",
+                        "DeleteUploadImage",
+                        "AddImageForLanguage",
+                        "UploadAllImages",
+                    ]
+                && p.language_ids.iter().map(|(k, v)| (k.as_str(), *v)).eq([
+                    ("brazilian", 22), ("bulgarian", 23), ("czech", 19), ("danish", 13), ("dutch", 14), ("english", 0), ("finnish", 15), ("french", 2), ("german", 1), ("greek", 24), ("hungarian", 18), ("indonesian", 30), ("italian", 3), ("japanese", 10), ("koreana", 4), ("latam", 27), ("malay", 31), ("norwegian", 16), ("polish", 12), ("portuguese", 11), ("romanian", 20), ("russian", 8), ("schinese", 6), ("spanish", 5), ("swedish", 17), ("tchinese", 7), ("thai", 9), ("turkish", 21), ("ukrainian", 26), ("vietnamese", 28),
+                ])
+                && p.extensions == ["mp4", "webm"]
+                && p.max_seconds == 12.0
+                && p.max_bytes == 200_000_000
+                && (1..=40).contains(&p.max_files),
+            "Untrusted description media recipe"
+        );
     }
     if let Some(p) = &t.client_images {
         ensure!(

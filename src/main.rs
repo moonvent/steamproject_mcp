@@ -2,6 +2,7 @@ mod achievement_icons;
 mod browser;
 mod build_review;
 mod client_images;
+mod description_media;
 mod curator_contacts;
 mod curator_profiles;
 mod curator_reviews;
@@ -240,6 +241,15 @@ enum Request {
         file: PathBuf,
     },
     ClientImagesDiscard,
+    DescriptionMedia,
+    DescriptionMediaPlan {
+        definition: description_media::Definition,
+    },
+    DescriptionMediaUpload {
+        definition: description_media::Definition,
+        timeout_seconds: Option<u64>,
+    },
+    DescriptionMediaDiscard,
     TechnicalInspect {
         section: String,
     },
@@ -666,6 +676,8 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             "trailer-wait" => &["command", "trailer_id", "timeout_seconds"],
             "stat-plan" | "achievement-plan" => &["command", "definition"],
             "client-icon-upload" => &["command", "slot", "file"],
+            "description-media-plan" => &["command", "definition"],
+            "description-media-upload" => &["command", "definition", "timeout_seconds"],
             "technical-inspect" => &["command", "section"],
             "achievement-delete" | "stat-delete" => &["command", "api_name"],
             "achievement-icon-upload" => &["command", "api_name", "file", "gray"],
@@ -729,6 +741,8 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         "graphical-assets-discard" => Ok(Request::GraphicalAssetsDiscard),
         "client-images" => Ok(Request::ClientImages),
         "client-images-discard" => Ok(Request::ClientImagesDiscard),
+        "description-media" => Ok(Request::DescriptionMedia),
+        "description-media-discard" => Ok(Request::DescriptionMediaDiscard),
         "read" => Ok(Request::Read),
         "pull" => Ok(Request::Pull),
         "export-localization" => Ok(Request::ExportLocalization),
@@ -970,6 +984,18 @@ async fn handle(
     }
     if matches!(
         request,
+        Request::DescriptionMedia
+            | Request::DescriptionMediaPlan { .. }
+            | Request::DescriptionMediaUpload { .. }
+            | Request::DescriptionMediaDiscard
+    ) {
+        ensure!(
+            pending.store.is_none() && pending.fields.is_empty() && pending.schema.is_none(),
+            "Save or discard pending edits before using description media"
+        );
+    }
+    if matches!(
+        request,
         Request::ClientImages | Request::ClientIconUpload { .. } | Request::ClientImagesDiscard
     ) {
         ensure!(
@@ -1198,6 +1224,17 @@ async fn handle(
         Request::GraphicalAssetsVerify => graphical_assets::verify(driver, config.app_id).await,
         Request::GraphicalAssetsDiscard => graphical_assets::discard(driver, config.app_id).await,
         Request::ClientImages => client_images::inspect(driver, config.app_id).await,
+        Request::DescriptionMedia => description_media::inspect(driver, config.app_id).await,
+        Request::DescriptionMediaPlan { definition } => {
+            description_media::plan(driver, config.app_id, &definition).await
+        }
+        Request::DescriptionMediaUpload {
+            definition,
+            timeout_seconds,
+        } => {
+            description_media::upload(driver, config.app_id, &definition, timeout_seconds).await
+        }
+        Request::DescriptionMediaDiscard => description_media::discard(driver, config.app_id).await,
         Request::ClientImagesDiscard => {
             client_images::inspect(driver, config.app_id).await?;
             pending.client_attempted = false;
@@ -1328,7 +1365,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curator-reviews (JSON)","curator-contacts (JSON)","curator-classify (JSON)","curator-add (JSON)","curator-message (JSON)","curator-copies (JSON)","curator-remove (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curator-reviews (JSON)","curator-contacts (JSON)","curator-classify (JSON)","curator-add (JSON)","curator-message (JSON)","curator-copies (JSON)","curator-remove (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","description-media","description-media-plan (JSON)","description-media-upload (JSON)","description-media-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(
@@ -1521,6 +1558,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     technical::smoke(driver).await?;
     tags::smoke(driver).await?;
     client_images::smoke(driver).await?;
+    description_media::smoke(driver).await?;
     graphical_assets::smoke(driver).await?;
     localization_import::smoke(driver).await?;
     trailers::smoke(driver).await?;
@@ -1536,7 +1574,7 @@ async fn smoke(driver: &WebDriver, video: bool) -> Result<()> {
     };
     println!(
         "{}",
-        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"graphical_assets_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"curators_fixture":true,"events_fixture":true,"recording":recording})
+        json!({"ok":true,"browser":true,"audit_fixture":true,"technical_fixture":true,"tags_fixture":true,"client_images_fixture":true,"description_media_fixture":true,"graphical_assets_fixture":true,"localization_import_fixture":true,"trailers_fixture":true,"pending_diff_fixture":true,"build_review_fixture":true,"leaderboards_fixture":true,"curators_fixture":true,"events_fixture":true,"recording":recording})
     );
     Ok(())
 }

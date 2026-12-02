@@ -165,6 +165,19 @@ struct ReviewsArgs {
     window_days: Option<u32>,
 }
 
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MediaPlanArgs {
+    definition: crate::description_media::Definition,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MediaUploadArgs {
+    definition: crate::description_media::Definition,
+    /// Native conversion wait limit, 60..7200 seconds (default 1800).
+    timeout_seconds: Option<u64>,
+}
+
 struct Spec {
     tool: Tool,
     decode: fn(&str, Value) -> Result<Request>,
@@ -425,6 +438,30 @@ fn tools() -> Vec<Spec> {
             "Read only the technical Publish page's View Diffs. Requires no pending edits. Never invokes Prepare for Publishing, Revert Changes or publication. Does not cover store text, artwork or pricing.",
             "Technical scope, revisions, exact added/removed/context runs and private snapshot paths.",
             true,
+        ),
+        spec::<Empty>(
+            "description-media",
+            "Read the store Description tab's custom media list (Upload Custom Images): asset groups, their languages and converted encodings, plus the store page's language codes. No remote write.",
+            "assets (name, reference, images by language), languages, queued count, formats and limits.",
+            true,
+        ),
+        spec::<MediaPlanArgs>(
+            "description-media-plan",
+            "Check an MP4/WebM localized media group upload without sending it: validates files (<=12 s, one size), rejects languages the group already has, stages private copies named <group>_<language>.<ext> in the native uploader to confirm its group/language recognition, then clears the native queue.",
+            "preview (group, reference, files with language labels, sizes, durations) and native_check.",
+            false,
+        ),
+        spec::<MediaUploadArgs>(
+            "description-media-upload",
+            "Upload authorized localized MP4/WebM versions into one description media group through the native uploader, then verify the full list after reload and the converted videos. Stores media immediately; does not edit description text or publish. Never retry after an uncertain failure.",
+            "uploaded, verified_after_reload, reference, languages, per-language converted video checks and private backup path.",
+            false,
+        ),
+        spec::<Empty>(
+            "description-media-discard",
+            "After inspecting description-media and private backups, clear the local guard left by an uncertain media upload. Does not remove or roll back uploaded media.",
+            "discarded flag, current list and rollback limitation note.",
+            false,
         ),
     ]
 }
@@ -720,6 +757,9 @@ mod tests {
                 }
                 "curator-remove" => json!({"curator_id":"101","expected_name":"Example Reviewer"}),
                 "fields" => json!({"tab":"basic"}),
+                "description-media-plan" | "description-media-upload" => {
+                    json!({"definition":{"group":"example_clip","files":[{"language":"german","file":"/private/example_clip_de.mp4"}]}})
+                }
                 "get" => json!({"tab":"basic","field":"name:app[name]"}),
                 "set" => json!({"tab":"basic","field":"name:app[name]","value":"Example Game"}),
                 "curator-send-plan" | "curator-send" => {

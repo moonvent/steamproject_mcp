@@ -371,6 +371,26 @@ undo uploads. Never retry an uncertain upload blindly. Other assets without nati
 previews (Mac/Linux) are not read back by this adapter; do not claim coverage.
 
 
+## Description media (Upload Custom Images)
+
+Use `description-media` to read the Description tab's custom media groups,
+`description-media-plan` with `definition` (`group`, `files` of `language` and
+`file`) to validate and stage the files natively without sending, then
+`description-media-upload` for requested MP4/WebM language versions. Steam
+groups files named `<group>_<steam language>.<ext>`; the adapter uploads private
+copies with those names, so source file names do not matter. Map a user's file
+codes to Steam language API codes explicitly (for example zh_CN to schinese,
+es_MX to latam, pt_BR to brazilian, ko to koreana, nb to norwegian).
+Existing language versions are never replaced; replacement, deletion, static
+images, alt text and description text editing are not covered. Upload stores
+converted media immediately, with no store Save; the description shows it only
+where the text references `{STEAM_APP_IMAGE}/extras/<group>` and after manual
+publication. Native language recognition is checked by numeric ID against the
+reviewed table in `templates/store.toml`; display labels differ between native
+lists. After an uncertain failure inspect `description-media` and the private
+backup before `description-media-discard`, which only clears the guard.
+See docs/description-media.md.
+
 ## Placement Tool manual handoff
 
 Placement Tool requires human visual placement decisions. After graphical artwork

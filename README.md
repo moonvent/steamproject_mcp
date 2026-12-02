@@ -19,13 +19,14 @@ An independent tool, not an official Valve product.
 
 ## MCP tools
 
-The `mcp` subcommand exposes 35 tools over stdio. Calls run one at a time in one
+The `mcp` subcommand exposes 39 tools over stdio. Calls run one at a time in one
 browser session.
 
 | Area | Tools | What they do |
 |---|---|---|
 | Store page | `audit`, `fields`, `get`, `set`, `save`, `discard`, `read`, `pull`, `plan`, `fill`, `store-open` | Inspect store-editor tabs, read and fill fields and descriptions, save a verified draft. |
 | Stats and achievements | `stats`, `achievements`, `stat-plan`, `achievement-plan`, `schema-save`, `schema-discard` | Read the schemas, preview one definition, save it as a draft. |
+| Description media | `description-media`, `description-media-plan`, `description-media-upload`, `description-media-discard` | Add localized MP4/WebM versions to a description media group through the native uploader, verified after reload. See [description media](docs/description-media.md). |
 | Pre-publication check | `pending-diff` | Read-only technical diff before your manual publication. |
 | Curator Connect | `curators`, `curator-search`, `curator-add`, `curator-copies`, `curator-remove`, `curator-message`, `curator-send-plan`, `curator-send`, `curators-discard` | Offer history, native search, building the send list and message, previewed sends. |
 | Curator selection | `curator-profile`, `curator-profile-save`, `curator-profile-edit`, `curator-screen`, `curator-evaluate`, `curator-reviews`, `curator-classify`, `curator-contacts` | Private selection profiles, ranked screening with reasons, public review lists, verdicts and published contact emails. |

@@ -109,6 +109,10 @@ keep these outside the repository.
 | `schema-discard` | `{}` | `plan_discarded` and rollback limitation note. |
 | `store-open` | Optional `item_id: positive integer` | `editor: "store"`, verified `app_id`; normally omit `item_id`. |
 | `pending-diff` | `{}` | Technical-scope revisions, exact change/context runs and private artifact paths. |
+| `description-media` | `{}` | Description media groups with languages and converted encodings; store page language codes. |
+| `description-media-plan` | `definition: {group, files:[{language, file}]}` | Validated preview; files staged in the native uploader and cleared; nothing sent. |
+| `description-media-upload` | `definition`, optional `timeout_seconds` | Native upload of new language versions, list and converted-video verification after reload, private backup path. |
+| `description-media-discard` | `{}` | Clears the local uncertainty guard only; uploaded media stays. |
 
 Use the stable `field` reference returned by `fields`, with `template_reviewed`
 true for writes. `value` must match the native control type. Unsupported widgets

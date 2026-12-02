@@ -1,5 +1,19 @@
 # Project memory: steamproject_mcp
 
+Latest maintenance (2026-12-02, description media): new `description-media`,
+`description-media-plan`, `description-media-upload` and
+`description-media-discard` (JSON Lines and MCP; MCP now exposes 39 tools) add
+localized MP4/WebM versions to a Description tab media group through the native
+"Upload Custom Images" uploader. Code: src/description_media.rs/.js, fixture
+src/description_media_fixture.js, recipe `[description_media]`. The uploader is
+React state: the hidden file input is portaled to <body>, a DOM node may hold the
+stale alternate fiber, and each language dropdown nests a component repeating its
+props; the adapter handles all three. Native language labels differ from the
+description language select ("Chinese - Simplified" vs "Simplified Chinese"), so
+recognition is checked by native ELanguage ID from a reviewed table. First live
+acceptance: an authorized 28-language upload into an existing group, verified
+after reload and by converted-video probes. See docs/description-media.md.
+
 Latest maintenance (2026-12-02, public review lists): `curator-screen` accepts
 `read_reviews` (0..30) to read public Steam recommendation lists of the top
 candidates as attributed evidence; new `curator-reviews` reads one curator (MCP
