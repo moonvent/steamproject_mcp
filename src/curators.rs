@@ -221,12 +221,24 @@ pub async fn inspect(driver: &WebDriver, app: u32) -> Result<Value> {
 }
 async fn search_current(driver: &WebDriver, app: u32, query: Option<&Query>) -> Result<Value> {
     wait(driver, app, false).await?;
+    let before = run(driver, app, "selection", Value::Null).await?;
     if let Some(query) = query {
         query.validate()?;
-        run(driver, app, "query", json!(query.canonical())).await?;
+        // A list built with curator-add survives searches; a typed message does not.
+        let keep = before["selected"].as_array().is_some_and(|a| !a.is_empty());
+        let request = if keep {
+            json!({"query":query.canonical(),"preserve_selection":true})
+        } else {
+            json!(query.canonical())
+        };
+        run(driver, app, "query", request).await?;
         wait(driver, app, true).await?;
     }
     let result = run(driver, app, "read", Value::Null).await?;
+    ensure!(
+        result["selected"] == before["selected"] && result["message"] == before["message"],
+        "Curator search changed the unsaved list or message; inspect the page manually"
+    );
     if let Some(query) = query {
         ensure!(
             result["filters"] == json!(query.canonical()),
@@ -457,6 +469,195 @@ pub async fn send(driver: &WebDriver, app: u32, d: &Definition) -> Result<Value>
         json!({"app_id":app,"sent":true,"verified":true,"recipients":d.recipients,"acknowledgement":acknowledgement,"after":after,"backup":dir,"message_verification":"Exact native form readback before submission; management does not expose saved message text","publication_performed":false}),
     )
 }
+/// Message to type into the native form for a list built with curator-add.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MessageRequest {
+    /// Complete message, 1..1800 UTF-16 units; the native field must be empty.
+    pub message: String,
+}
+
+/// Type the message for a list built with curator-add. Never submits the form.
+pub async fn fill_message(driver: &WebDriver, app: u32, message: &str) -> Result<Value> {
+    ensure!(
+        !message.trim().is_empty() && message.encode_utf16().count() <= 1800,
+        "Curator message must contain 1..1800 UTF-16 units"
+    );
+    crate::typography::validate(message)?;
+    ensure!(
+        !guard(app)?.exists(),
+        "Inspect offers and private backups before curators-discard; an uncertain send must not be retried"
+    );
+    let p = recipe()?;
+    let url = driver.current_url().await?;
+    ensure!(
+        url.origin().ascii_serialization() == p.origin
+            && url.path() == p.search_path.replace("{app}", &app.to_string()),
+        "Open the Curator Connect search page with a list built by curator-add first"
+    );
+    wait(driver, app, false).await?;
+    let before = run(driver, app, "selection", Value::Null).await?;
+    ensure!(
+        before["selected"].as_array().is_some_and(|a| !a.is_empty()),
+        "The native list is empty; add recipients with curator-add first"
+    );
+    ensure!(
+        before["message"] == "",
+        "The native message field already has text; it is left unchanged"
+    );
+    run(driver, app, "fill", json!({"message":message})).await?;
+    let after = run(driver, app, "selection", Value::Null).await?;
+    ensure!(
+        after["selected"] == before["selected"] && after["message"] == message,
+        "Native list or message readback differs; inspect the page"
+    );
+    crate::recording::checkpoint(driver, app, "curators-message").await?;
+    Ok(json!({
+        "app_id": app,
+        "selected": after["selected"],
+        "message": after["message"],
+        "sent": false,
+        "note": "Only the unsaved native form changed; nothing was sent. Review the page and press Send manually.",
+    }))
+}
+
+/// One curator to put into the native send list with its "Add to List" control.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddRequest {
+    /// Exact native curator ID from curator-search or curator-screen.
+    pub curator_id: String,
+    /// Exact native name; rechecked against the search result.
+    pub expected_name: String,
+    /// Copies for this curator, 1..5. Omitted keeps the native default (1).
+    pub copies: Option<u32>,
+    /// Complete search that shows this curator when it is not on the current page.
+    /// Omitted: search the exact name with no language/tag/OS restriction.
+    pub search: Option<Query>,
+}
+async fn history_in_new_tab(driver: &WebDriver, app: u32) -> Result<Value> {
+    // A separate tab reads offers without leaving the search page and its list.
+    let original = driver.window().await?;
+    let tab = driver.new_tab().await?;
+    driver.switch_to_window(tab).await?;
+    let result = inspect(driver, app).await;
+    let closed = driver.close_window().await;
+    driver.switch_to_window(original).await?;
+    closed?;
+    result
+}
+/// Clicks the native "Add to List" control for one curator. Nothing is sent:
+/// only the unsaved list on the search page changes.
+pub async fn add_to_list(driver: &WebDriver, app: u32, r: &AddRequest) -> Result<Value> {
+    ensure!(
+        crate::curator_profiles::valid_curator(&r.curator_id)
+            && !r.expected_name.is_empty()
+            && r.copies.is_none_or(|n| (1..=5).contains(&n)),
+        "Supply an exact curator ID/name and 1..5 copies"
+    );
+    if let Some(q) = &r.search {
+        q.validate()?;
+    }
+    ensure!(
+        !guard(app)?.exists(),
+        "Inspect offers and private backups before curators-discard; an uncertain send must not be retried"
+    );
+    let p = recipe()?;
+    let search_path = p.search_path.replace("{app}", &app.to_string());
+    let on_search =
+        |u: &reqwest::Url| u.origin().ascii_serialization() == p.origin && u.path() == search_path;
+    if !on_search(&driver.current_url().await?) {
+        open(driver, app, "search").await?;
+    }
+    wait(driver, app, false).await?;
+    let history = history_in_new_tab(driver, app).await?;
+    ensure!(
+        on_search(&driver.current_url().await?),
+        "Returned to an unexpected page after reading offers"
+    );
+    ensure!(
+        !history["offers"]
+            .as_array()
+            .context("Missing current offers")?
+            .iter()
+            .any(|o| o["curator_id"] == r.curator_id),
+        "This curator already has an offer; changing or resending it is unsupported"
+    );
+    // An unreadable results page must not block searching for the curator.
+    let mut state = match run(driver, app, "read", Value::Null).await {
+        Ok(state) => state,
+        Err(_) => run(driver, app, "selection", Value::Null).await?,
+    };
+    let before = state["selected"]
+        .as_array()
+        .context("Missing selected list")?
+        .clone();
+    ensure!(
+        !before.iter().any(|s| s["curator_id"] == r.curator_id),
+        "This curator is already in the list"
+    );
+    ensure!(
+        history["offers_available"]
+            .as_u64()
+            .context("Missing offer limit")?
+            > before.len() as u64,
+        "Not enough available curator offers for another recipient"
+    );
+    let visible = |state: &Value| {
+        state["curators"]
+            .as_array()
+            .and_then(|a| a.iter().find(|c| c["curator_id"] == r.curator_id).cloned())
+    };
+    if visible(&state).is_none() {
+        let q = r.search.clone().unwrap_or_else(|| Query {
+            term: r.expected_name.clone(),
+            language: "all".into(),
+            tags: vec![],
+            os: vec![],
+            vr_only: false,
+            page: 1,
+        });
+        state = search_current(driver, app, Some(&q)).await?;
+    }
+    let found = visible(&state)
+        .context("Curator not found on the current or specified search page; supply its exact search filters/page")?;
+    ensure!(
+        found["name"] == r.expected_name,
+        "Curator name changed; review a fresh search result"
+    );
+    // The reviewed read already checked this control's native AddCurator arguments.
+    crate::templates::unique(driver, &format!("#AddCuratorBtn_{}", r.curator_id))
+        .await?
+        .click()
+        .await?;
+    let mut after = run(driver, app, "read", Value::Null).await?;
+    if let Some(copies) = r.copies.filter(|n| *n != 1) {
+        run(
+            driver,
+            app,
+            "quantity",
+            json!({"curator_id":r.curator_id,"copies":copies}),
+        )
+        .await?;
+        after = run(driver, app, "read", Value::Null).await?;
+    }
+    let mut expected = before.clone();
+    expected.push(json!({"curator_id":r.curator_id,"expected_name":r.expected_name,"copies":r.copies.unwrap_or(1),"url":found["url"]}));
+    ensure!(
+        after["selected"] == json!(expected) && after["message"] == state["message"],
+        "Native list after Add to List differs from the expected recipients; inspect the page"
+    );
+    crate::recording::checkpoint(driver, app, "curators-add").await?;
+    Ok(json!({
+        "app_id": app,
+        "added": expected.last(),
+        "selected": after["selected"],
+        "message_empty": after["message"] == "",
+        "offers_available": history["offers_available"],
+        "sent": false,
+        "note": "Only the unsaved native list changed; nothing was sent. Further searches keep this list. Remove rows with the native delete icon; Send stays a separate action.",
+    }))
+}
 pub async fn discard(driver: &WebDriver, app: u32) -> Result<Value> {
     let current = inspect(driver, app).await?;
     let path = guard(app)?;
@@ -611,6 +812,81 @@ pub async fn smoke(driver: &WebDriver) -> Result<()> {
             == &json!(1),
         "Submission guard allowed a changed destination"
     );
+    // Add to List: the native control builds the row; a search keeps the list.
+    fixture(driver, "search").await?;
+    crate::templates::unique(driver, "#AddCuratorBtn_101")
+        .await?
+        .click()
+        .await?;
+    run(
+        driver,
+        42,
+        "quantity",
+        json!({"curator_id":"101","copies":3}),
+    )
+    .await?;
+    let listed = run(driver, 42, "read", Value::Null).await?["selected"].clone();
+    ensure!(
+        listed.as_array().is_some_and(|a| a.len() == 1)
+            && listed[0]["curator_id"] == "101"
+            && listed[0]["copies"] == 3,
+        "Native Add to List row or quantity was not built"
+    );
+    ensure!(
+        run(driver, 42, "query", json!(q)).await.is_err(),
+        "A plain search accepted an unsaved list"
+    );
+    let mut other = q.clone();
+    other.term = "Another".into();
+    let kept = search_current(driver, 42, Some(&other)).await?;
+    ensure!(
+        kept["selected"] == listed
+            && kept["curators"]
+                .as_array()
+                .is_some_and(|a| a.len() == 1 && a[0]["curator_id"] == "102"),
+        "Selection-preserving search lost the list or returned stale results"
+    );
+    // Curators that already have the game are counted but not shown.
+    driver
+        .execute("window.fixtureCuratorHidden=['101']", vec![])
+        .await?;
+    other.term = "Reviewer".into();
+    let partial = search_current(driver, 42, Some(&other)).await?;
+    ensure!(
+        partial["pagination"]["total"] == 2
+            && partial["pagination"]["hidden_existing_offers"] == 1
+            && partial["curators"]
+                .as_array()
+                .is_some_and(|a| a.len() == 1 && a[0]["curator_id"] == "102"),
+        "Native omission of curators with the game was not reported"
+    );
+    driver
+        .execute(
+            "document.querySelector('.fixture_note').remove();window.fixtureCuratorHidden=[]",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        run(driver, 42, "read", Value::Null).await.is_err(),
+        "Missing result cards accepted without the native note"
+    );
+    // An unreadable results page can still be searched away from, keeping the list.
+    driver
+        .execute(
+            "document.querySelector('#search_results a.curator_name').href='https://store.steampowered.com/developer/example'",
+            vec![],
+        )
+        .await?;
+    ensure!(
+        run(driver, 42, "read", Value::Null).await.is_err(),
+        "Unexpected curator link accepted"
+    );
+    other.term = "Another".into();
+    let escaped = search_current(driver, 42, Some(&other)).await?;
+    ensure!(
+        escaped["selected"] == listed && escaped["curators"][0]["curator_id"] == "102",
+        "Search could not leave an unreadable results page"
+    );
     driver.execute("window.onbeforeunload=null", vec![]).await?;
     Ok(())
 }
@@ -695,9 +971,11 @@ pub struct ScreenOptions<'a> {
     pub limit: usize,
     pub evidence: &'a [crate::curator_profiles::Evidence],
     pub include_excluded: bool,
+    pub read_reviews: u32,
 }
 pub async fn screen(driver: &WebDriver, app: u32, options: ScreenOptions<'_>) -> Result<Value> {
     let (id, profile) = crate::curator_profiles::load(app, options.profile)?;
+    let classes = crate::curator_profiles::load_classifications(app)?;
     ensure!(
         (1..=50).contains(&options.pages),
         "Screening is bounded to 1..50 pages per request"
@@ -736,14 +1014,74 @@ pub async fn screen(driver: &WebDriver, app: u32, options: ScreenOptions<'_>) ->
             break;
         }
     }
-    let mut result = crate::curator_profiles::evaluate(
+    // Optionally read public review lists for the best candidates of a first pass.
+    let mut evidence = options.evidence.to_vec();
+    let mut fetched = Vec::new();
+    let mut fetch_errors = Vec::new();
+    if options.read_reviews > 0 {
+        let first = crate::curator_profiles::evaluate_with(
+            &profile,
+            &snapshots,
+            &evidence,
+            &classes,
+            100,
+            false,
+            crate::curator_profiles::now()?,
+        )?;
+        let supplied: std::collections::BTreeSet<_> =
+            evidence.iter().map(|e| e.curator_id.clone()).collect();
+        let ids: Vec<String> = first["all_assessments"]
+            .as_array()
+            .context("Missing first-pass assessments")?
+            .iter()
+            .filter(|a| a["decision"] != "excluded")
+            .filter_map(|a| a["curator_id"].as_str().map(str::to_owned))
+            .filter(|id| !supplied.contains(id))
+            .take(options.read_reviews as usize)
+            .collect();
+        for curator in ids {
+            let now = crate::curator_profiles::now()?;
+            match crate::curator_reviews::fetch(&curator, profile.cadence.window_days, now).await {
+                Ok(f) => {
+                    evidence.push(f.evidence());
+                    fetched.push(f);
+                }
+                Err(e) => fetch_errors.push(json!({"curator_id":curator,"error":format!("{e:#}")})),
+            }
+        }
+    }
+    let mut result = crate::curator_profiles::evaluate_with(
         &profile,
         &snapshots,
-        options.evidence,
+        &evidence,
+        &classes,
         options.limit,
         options.include_excluded,
         crate::curator_profiles::now()?,
     )?;
-    result["coverage"] = json!({"pages_requested":options.pages,"pages_read":snapshots.len(),"first_page":base.page,"last_page":current["pagination"]["page"],"native_total":total,"exhausted":current["pagination"]["last"].as_u64().is_some_and(|n|n>=total),"scope":"Only requested Curator Connect search pages; no profile/review/social crawling"});
-    crate::curator_profiles::record_report(app, &id, &profile, &snapshots, options.evidence, result)
+    result["coverage"] = json!({"pages_requested":options.pages,"pages_read":snapshots.len(),"first_page":base.page,"last_page":current["pagination"]["page"],"native_total":total,"exhausted":current["pagination"]["last"].as_u64().is_some_and(|n|n>=total),"public_reviews_requested":options.read_reviews,"public_reviews_read":fetched.len(),"scope":"Requested Curator Connect search pages plus, when requested, public recommendation lists of the top candidates; no social crawling"});
+    if options.read_reviews > 0 {
+        result["public_reviews"] = json!({
+            "read": fetched.iter().map(|f| {
+                let mut s = f.summary(0, 0);
+                s.as_object_mut().map(|o| o.remove("reviews"));
+                s
+            }).collect::<Vec<_>>(),
+            "errors": fetch_errors,
+        });
+    }
+    let result =
+        crate::curator_profiles::record_report(app, &id, &profile, &snapshots, &evidence, result)?;
+    if !fetched.is_empty() {
+        let report =
+            std::path::PathBuf::from(result["report"].as_str().context("Missing report path")?);
+        crate::curator_reviews::store(
+            &report
+                .parent()
+                .context("Invalid report path")?
+                .join("public-reviews"),
+            &fetched,
+        )?;
+    }
+    Ok(result)
 }

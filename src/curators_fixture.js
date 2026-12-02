@@ -27,7 +27,11 @@ const card=r=>{
 };
 const render=params=>{
     const rows=fixtureCuratorCatalog.filter(r=>r.name.toLowerCase().includes(params.term.toLowerCase()));
-    return rows.length?`<span class="search_paging">Showing 1 - ${rows.length} of ${rows.length}</span>${rows.map(card).join('')}`:'<span class="curator_results">No results found. </span>';
+    // Native paging pads small numbers with spaces and still counts curators that
+    // already have the game, whose cards are omitted behind a note.
+    const hidden=window.fixtureCuratorHidden||[], shown=rows.filter(r=>!hidden.includes(r.curator_id));
+    const note=shown.length<rows.length?'<div class="fixture_note">Curators that already have this game have been excluded from your search results.</div>':'';
+    return rows.length?`${note}<span class="search_paging">Showing 1 - ${String(rows.length).padStart(2)} of ${String(rows.length).padStart(3)}</span>${shown.map(card).join('')}`:'<span class="curator_results">No results found. </span>';
 };
 document.querySelector('#search_results').innerHTML=render({term:''});
 const hooks={};

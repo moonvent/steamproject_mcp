@@ -2,7 +2,9 @@ mod achievement_icons;
 mod browser;
 mod build_review;
 mod client_images;
+mod curator_contacts;
 mod curator_profiles;
+mod curator_reviews;
 mod curators;
 mod event_localization;
 mod events;
@@ -110,6 +112,29 @@ enum Request {
         evidence: Vec<curator_profiles::Evidence>,
         #[serde(default)]
         include_excluded: bool,
+        read_reviews: Option<u32>,
+    },
+    CuratorReviews {
+        curator_id: String,
+        window_days: Option<u32>,
+    },
+    CuratorContacts {
+        curator_ids: Vec<String>,
+    },
+    CuratorClassify {
+        #[serde(default)]
+        set: Vec<curator_profiles::Classification>,
+        #[serde(default)]
+        remove: Vec<String>,
+    },
+    CuratorAdd {
+        curator_id: String,
+        expected_name: String,
+        copies: Option<u32>,
+        search: Option<curators::Query>,
+    },
+    CuratorMessage {
+        message: String,
     },
     Curators,
     CuratorSearch {
@@ -504,8 +529,23 @@ pub(crate) fn local_request(app: u32, request: &Request) -> Option<Result<Value>
             limit.unwrap_or(20),
             *include_excluded,
         ),
+        Request::CuratorClassify { set, remove } => curator_profiles::classify(app, set, remove),
         _ => return None,
     })
+}
+
+/// Public, read-only network requests that need neither Chrome nor the partner session.
+pub(crate) async fn local_network_request(app: u32, request: &Request) -> Option<Result<Value>> {
+    match request {
+        Request::CuratorReviews {
+            curator_id,
+            window_days,
+        } => Some(curator_reviews::read(app, curator_id, *window_days).await),
+        Request::CuratorContacts { curator_ids } => {
+            Some(curator_contacts::read(app, curator_ids).await)
+        }
+        _ => None,
+    }
 }
 
 async fn execute_recorded(
@@ -516,6 +556,9 @@ async fn execute_recorded(
     pending: &mut Pending,
 ) -> Result<Value> {
     if let Some(result) = local_request(app, &request) {
+        return result;
+    }
+    if let Some(result) = local_network_request(app, &request).await {
         return result;
     }
     // Agent interfaces start at the requested page, without a store-wide audit.
@@ -587,7 +630,13 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
                 "limit",
                 "evidence",
                 "include_excluded",
+                "read_reviews",
             ],
+            "curator-reviews" => &["command", "curator_id", "window_days"],
+            "curator-contacts" => &["command", "curator_ids"],
+            "curator-classify" => &["command", "set", "remove"],
+            "curator-add" => &["command", "curator_id", "expected_name", "copies", "search"],
+            "curator-message" => &["command", "message"],
             "graphical-asset-plan" | "graphical-asset-upload" => &["command", "assets"],
             "event-attach" | "event-open" => &["command", "event_id"],
             "event-plan" | "event-fill" | "event-save" => &["command", "definition"],
@@ -640,6 +689,10 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
         "audit" => Ok(Request::Audit),
         "curators" => Ok(Request::Curators),
         "curator-profile" => Ok(Request::CuratorProfile { profile: None }),
+        "curator-classify" => Ok(Request::CuratorClassify {
+            set: vec![],
+            remove: vec![],
+        }),
         "curator-screen" => Ok(Request::CuratorScreen {
             profile: None,
             query: None,
@@ -647,6 +700,7 @@ fn parse_request(line: &str, json_mode: bool) -> Result<Request> {
             limit: None,
             evidence: vec![],
             include_excluded: false,
+            read_reviews: None,
         }),
         "curator-search" => Ok(Request::CuratorSearch {
             query: None,
@@ -738,6 +792,8 @@ async fn handle(
         Request::Curators
             | Request::CuratorSearch { .. }
             | Request::CuratorScreen { .. }
+            | Request::CuratorAdd { .. }
+            | Request::CuratorMessage { .. }
             | Request::CuratorSendPlan { .. }
             | Request::CuratorSend { .. }
             | Request::CuratorsDiscard
@@ -968,7 +1024,10 @@ async fn handle(
         Request::CuratorProfile { .. }
         | Request::CuratorProfileSave { .. }
         | Request::CuratorProfileEdit { .. }
-        | Request::CuratorEvaluate { .. } => {
+        | Request::CuratorEvaluate { .. }
+        | Request::CuratorReviews { .. }
+        | Request::CuratorContacts { .. }
+        | Request::CuratorClassify { .. } => {
             unreachable!("Local requests return before browser dispatch")
         }
         Request::CuratorScreen {
@@ -978,6 +1037,7 @@ async fn handle(
             limit,
             evidence,
             include_excluded,
+            read_reviews,
         } => {
             curators::screen(
                 driver,
@@ -989,9 +1049,31 @@ async fn handle(
                     limit: limit.unwrap_or(20),
                     evidence: &evidence,
                     include_excluded,
+                    read_reviews: read_reviews.unwrap_or(0),
                 },
             )
             .await
+        }
+        Request::CuratorAdd {
+            curator_id,
+            expected_name,
+            copies,
+            search,
+        } => {
+            curators::add_to_list(
+                driver,
+                config.app_id,
+                &curators::AddRequest {
+                    curator_id,
+                    expected_name,
+                    copies,
+                    search,
+                },
+            )
+            .await
+        }
+        Request::CuratorMessage { message } => {
+            curators::fill_message(driver, config.app_id, &message).await
         }
         Request::EventOpen { event_id } => {
             ensure!(
@@ -1215,7 +1297,7 @@ async fn handle(
             )
         }
         Request::Help => Ok(
-            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
+            json!({"commands":["curator-profile","curator-profile-save (JSON)","curator-profile-edit (JSON)","curator-evaluate (JSON)","curator-screen (JSON)","curator-reviews (JSON)","curator-contacts (JSON)","curator-classify (JSON)","curator-add (JSON)","curator-message (JSON)","curators","curator-search (JSON)","curator-send-plan (JSON)","curator-send (JSON)","curators-discard","graphical-assets","graphical-asset-plan (JSON)","graphical-asset-upload (JSON)","graphical-assets-discard","graphical-assets-verify","event-open","event-attach","event-read","event-url","event-export-localization","event-plan (JSON)","event-fill (JSON)","event-save (JSON)","event-import-plan (JSON)","event-import (JSON)","event-discard","leaderboards","leaderboard-plan (JSON)","leaderboard-create (JSON)","leaderboards-discard","build-review","build-review-plan (JSON)","build-review-submit (JSON)","build-review-discard","pending-diff","trailers","trailer-plan (JSON)","trailer-upload (JSON)","trailer-configure (JSON)","trailer-delete (JSON)","trailer-wait (JSON)","trailers-discard","client-images","client-icon-upload (JSON)","client-images-discard","tags","audit","fields basic","tab description","read","pull","export-localization","localization-inspect","localization-import-plan (JSON)","import-localization (JSON)","localization-import-discard","plan","fill","save","discard","inspect","self-test","stats","achievements","stat-plan (JSON)","achievement-plan (JSON)","schema-save","schema-discard","technical-inspect (JSON)","store-open","quit"],"json_examples":[{"command":"fields","tab":"basic"},{"command":"get","tab":"basic","field":"name:app[name]"},{"command":"set","tab":"basic","field":"name:app[name]","value":"Your Game"}],"save":"Saves a draft only. Publish stays manual."}),
         ),
         Request::TechnicalInspect { section } => {
             ensure!(

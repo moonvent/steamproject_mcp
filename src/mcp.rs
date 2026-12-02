@@ -137,6 +137,32 @@ struct ScreenArgs {
     evidence: Vec<crate::curator_profiles::Evidence>,
     #[serde(default)]
     include_excluded: bool,
+    /// Read public review lists for this many top non-excluded candidates (0..30).
+    read_reviews: Option<u32>,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ClassifyArgs {
+    /// Classifications to add or replace, keyed by exact curator ID.
+    #[serde(default)]
+    set: Vec<crate::curator_profiles::Classification>,
+    /// Curator IDs whose classification is removed.
+    #[serde(default)]
+    remove: Vec<String>,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ContactsArgs {
+    /// Exact native curator IDs (1..50).
+    curator_ids: Vec<String>,
+}
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReviewsArgs {
+    /// Exact native curator ID from curator-search.
+    curator_id: String,
+    /// Sampling window in days (7..365, default 28).
+    window_days: Option<u32>,
 }
 
 struct Spec {
@@ -216,9 +242,39 @@ fn tools() -> Vec<Spec> {
         ),
         spec::<ScreenArgs>(
             "curator-screen",
-            "Read only bounded Curator Connect search pages and apply the private active/named selection profile. Default one page, maximum fifty; default twenty results. Returns a compact shortlist with per-criterion reasons, exclusions, unknown evidence and coverage. No full store audit, profile/social crawling or offer sends.",
+            "Read only bounded Curator Connect search pages and apply the private active/named selection profile. Default one page, maximum fifty; default twenty results. Optional read_reviews (0..30) also reads the public review lists of that many top non-excluded candidates as attributed evidence for cadence/editorial rules. Returns a compact shortlist with per-criterion reasons, exclusions, unknown evidence and coverage. No full store audit, social crawling or offer sends.",
             "Ranked shortlist, decisions, missing evidence, exclusion reasons, native page coverage and private report. Does not authorize contact.",
             true,
+        ),
+        spec::<ReviewsArgs>(
+            "curator-reviews",
+            "Read one curator's public Steam recommendation list (newest first) without Chrome or the partner session. Returns dates, recommendation types, free-copy disclosures, review texts, per-day/per-week volume and lifetime not-recommended share. Keeps raw pages privately. Never contacts or sends offers.",
+            "Compact statistics, up to 30 window review texts and the private copy path.",
+            true,
+        ),
+        spec::<ContactsArgs>(
+            "curator-contacts",
+            "Read the public About page and linked Steam Community group summary of 1..50 curators without Chrome or the partner session. Returns email addresses the curators published there (with where each was found), their external links and group URL. External websites and social profiles are not crawled. Keeps raw pages privately. Never contacts anyone or sends offers.",
+            "Per-curator emails and links, curators without published email, failures and the private copy path.",
+            true,
+        ),
+        spec::<ClassifyArgs>(
+            "curator-classify",
+            "Read or change this app's private curator classifications: unsuitable (hidden from screening as excluded), disputed (shown separately for a human decision) or suitable, each with a reason and source. Empty arguments read the list. Local only; keeps a backup.",
+            "Saved flag, counts by verdict and the complete classification list.",
+            false,
+        ),
+        spec::<crate::curators::AddRequest>(
+            "curator-add",
+            "Click the native Add to List control for one exact curator on the Curator Connect search page (searching first when it is not visible), optionally set its copies, and verify the unsaved list. Rejects curators with existing offers or already listed. Sends nothing; Send stays separate.",
+            "Added row, complete unsaved list, remaining offers and sent:false.",
+            false,
+        ),
+        spec::<crate::curators::MessageRequest>(
+            "curator-message",
+            "Type the message into the empty native message field for a list built with curator-add, and verify the list and message readback. Never presses Send; sending stays a manual action.",
+            "Unchanged list, typed message and sent:false.",
+            false,
         ),
         spec::<Empty>(
             "curators",
@@ -415,6 +471,9 @@ impl Backend for BrowserSession {
             "AppID changed; restart MCP for another app"
         );
         if let Some(result) = crate::local_request(self.app, &request) {
+            return result;
+        }
+        if let Some(result) = crate::local_network_request(self.app, &request).await {
             return result;
         }
         if let Request::CuratorScreen { profile, .. } = &request {
@@ -640,6 +699,10 @@ mod tests {
                     json!({"section":"audience","changes":{"minimum_followers":0}})
                 }
                 "curator-evaluate" => json!({"snapshots":[]}),
+                "curator-reviews" => json!({"curator_id":"101"}),
+                "curator-contacts" => json!({"curator_ids":["101"]}),
+                "curator-add" => json!({"curator_id":"101","expected_name":"Example Reviewer"}),
+                "curator-message" => json!({"message":"Please consider this example game."}),
                 "fields" => json!({"tab":"basic"}),
                 "get" => json!({"tab":"basic","field":"name:app[name]"}),
                 "set" => json!({"tab":"basic","field":"name:app[name]","value":"Example Game"}),

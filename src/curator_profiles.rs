@@ -90,6 +90,38 @@ pub struct Editorial {
     pub exclude_key_giveaways: bool,
     pub exclude_bulk_templates: bool,
     pub repeated_posts_per_day: u32,
+    /// Maximum reviews of any text published on one calendar day.
+    #[serde(default = "default_daily_volume")]
+    pub daily_volume: Rule,
+    /// Minimum lifetime share of not-recommended reviews, in percent.
+    #[serde(default = "default_negative_share")]
+    pub negative_share: Rule,
+}
+/// How a measurable rule affects the decision: ignored, ranked lower or excluded.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleMode {
+    Off,
+    Penalize,
+    Exclude,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub mode: RuleMode,
+    pub threshold: f64,
+}
+fn default_daily_volume() -> Rule {
+    Rule {
+        mode: RuleMode::Off,
+        threshold: 5.0,
+    }
+}
+fn default_negative_share() -> Rule {
+    Rule {
+        mode: RuleMode::Off,
+        threshold: 5.0,
+    }
 }
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -159,6 +191,8 @@ impl Profile {
                 exclude_key_giveaways: false,
                 exclude_bulk_templates: false,
                 repeated_posts_per_day: 20,
+                daily_volume: default_daily_volume(),
+                negative_share: default_negative_share(),
             },
             language: Language {
                 enabled: false,
@@ -242,6 +276,16 @@ impl Profile {
             self.editorial.repeated_posts_per_day >= 2,
             "Repeated daily posts threshold must be at least two"
         );
+        ensure!(
+            self.editorial.daily_volume.threshold.is_finite()
+                && (1.0..=1000.0).contains(&self.editorial.daily_volume.threshold),
+            "Daily review volume threshold must be 1..1000"
+        );
+        ensure!(
+            self.editorial.negative_share.threshold.is_finite()
+                && (0.0..=100.0).contains(&self.editorial.negative_share.threshold),
+            "Negative review share threshold must be 0..100 percent"
+        );
         Ok(())
     }
 }
@@ -267,7 +311,7 @@ fn id_valid(id: &str) -> Result<()> {
     );
     Ok(())
 }
-fn app_dir(app: u32) -> Result<PathBuf> {
+pub(crate) fn app_dir(app: u32) -> Result<PathBuf> {
     Ok(crate::paths::config(app)?
         .parent()
         .context("Invalid app path")?
@@ -293,13 +337,13 @@ pub fn load(app: u32, id: Option<&str>) -> Result<(String, Profile)> {
     p.validate()?;
     Ok((id, p))
 }
-fn stamp() -> Result<u128> {
+pub(crate) fn stamp() -> Result<u128> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos())
 }
 pub fn now() -> Result<u64> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())
 }
-fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension(format!("{}.tmp", stamp()?));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -437,7 +481,7 @@ pub fn questions(p: &Profile) -> Value {
         ),
         (
             "editorial",
-            "Review originality, giveaway exclusion and repeated-template posting.",
+            "Review originality, giveaway exclusion, repeated-template posting, maximum reviews per day and minimum negative share. Rules use mode off/penalize/exclude, e.g. {\"mode\":\"penalize\",\"threshold\":5}.",
         ),
         (
             "language",
@@ -511,6 +555,23 @@ pub struct Evidence {
     pub small_indie_focus: Option<bool>,
     #[serde(default)]
     pub socials: Vec<SocialEvidence>,
+    /// Lifetime native recommendation totals from the curator's public list.
+    #[serde(default)]
+    pub recommendation_counts: Option<RecommendationCounts>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RecommendationCounts {
+    pub recommended: u64,
+    pub not_recommended: u64,
+    pub informative: u64,
+}
+impl RecommendationCounts {
+    /// Not-recommended share among recommended and not-recommended reviews.
+    pub fn negative_percent(&self) -> Option<f64> {
+        let total = self.recommended + self.not_recommended;
+        (total > 0).then(|| self.not_recommended as f64 * 100.0 / total as f64)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -634,7 +695,7 @@ fn age(text: &str) -> Option<Age> {
         maximum_days: max,
     })
 }
-fn valid_curator(id: &str) -> bool {
+pub(crate) fn valid_curator(id: &str) -> bool {
     id.parse::<u32>()
         .is_ok_and(|n| n > 0 && n.to_string() == id)
 }
@@ -703,6 +764,12 @@ fn validate_evidence(e: &Evidence, now: u64) -> Result<()> {
             _ => (),
         }
     }
+    if let Some(c) = &e.recommendation_counts {
+        ensure!(
+            c.recommended + c.not_recommended + c.informative <= 10_000_000,
+            "Implausible recommendation totals"
+        );
+    }
     Ok(())
 }
 fn repeated_daily(sample: &ReviewSample) -> usize {
@@ -719,6 +786,30 @@ fn repeated_daily(sample: &ReviewSample) -> usize {
             .or_insert(0usize) += 1;
     }
     groups.values().copied().max().unwrap_or(0)
+}
+/// Largest number of reviews of any text published on one UTC calendar day.
+pub fn max_daily(sample: &ReviewSample) -> usize {
+    let mut days = BTreeMap::new();
+    for r in &sample.reviews {
+        *days.entry(r.published_at / 86400).or_insert(0usize) += 1;
+    }
+    days.values().copied().max().unwrap_or(0)
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RuleOutcome {
+    Pass,
+    Penalize,
+    Exclude,
+    Missing,
+}
+/// `violated` is None when the measurement is unavailable.
+fn apply(rule: &Rule, violated: Option<bool>) -> RuleOutcome {
+    match (rule.mode, violated) {
+        (RuleMode::Off, _) | (_, Some(false)) => RuleOutcome::Pass,
+        (_, None) => RuleOutcome::Missing,
+        (RuleMode::Penalize, Some(true)) => RuleOutcome::Penalize,
+        (RuleMode::Exclude, Some(true)) => RuleOutcome::Exclude,
+    }
 }
 fn checks(
     p: &Profile,
@@ -813,9 +904,16 @@ fn checks(
     checks.push(if !p.editorial.enabled{disabled(Criterion::Editorial)}else{
         let original=e.and_then(|e|e.original_texts);let giveaway=e.and_then(|e|e.primarily_key_giveaways);let templates=e.and_then(|e|e.bulk_template_posts);
         let repeated=sample.map(repeated_daily);
-        let exclude=(p.editorial.require_original_texts&&original==Some(false))||(p.editorial.exclude_key_giveaways&&giveaway==Some(true))||(p.editorial.exclude_bulk_templates&&(templates==Some(true)||repeated.is_some_and(|n|n>=p.editorial.repeated_posts_per_day as usize)));
-        let missing=(p.editorial.require_original_texts&&original.is_none())||(p.editorial.exclude_key_giveaways&&giveaway.is_none())||(p.editorial.exclude_bulk_templates&&templates.is_none());
-        check(Criterion::Editorial,if exclude{Rating::Exclude}else if missing{Rating::Unknown}else{Rating::Match},!exclude&&missing,"Originality and giveaway focus require supplied observations. Only exact repeated texts support the automatic repetition flag",json!({"original_texts":original,"primarily_key_giveaways":giveaway,"bulk_template_posts":templates,"maximum_identical_posts_one_day":repeated,"source":"supplied_evidence"}))
+        let daily=sample.map(max_daily);
+        let counts=e.and_then(|e|e.recommendation_counts.as_ref());
+        let negative=counts.and_then(RecommendationCounts::negative_percent);
+        // A partial sample can still prove a burst, but not its absence.
+        let daily_violated=match (daily,sample) {(Some(n),_) if n as f64>p.editorial.daily_volume.threshold=>Some(true),(Some(_),Some(s)) if s.complete=>Some(false),_=>None};
+        let rules=[apply(&p.editorial.daily_volume,daily_violated),apply(&p.editorial.negative_share,negative.map(|n|n<p.editorial.negative_share.threshold))];
+        let exclude=(p.editorial.require_original_texts&&original==Some(false))||(p.editorial.exclude_key_giveaways&&giveaway==Some(true))||(p.editorial.exclude_bulk_templates&&(templates==Some(true)||repeated.is_some_and(|n|n>=p.editorial.repeated_posts_per_day as usize)))||rules.contains(&RuleOutcome::Exclude);
+        let missing=(p.editorial.require_original_texts&&original.is_none())||(p.editorial.exclude_key_giveaways&&giveaway.is_none())||(p.editorial.exclude_bulk_templates&&templates.is_none())||rules.contains(&RuleOutcome::Missing);
+        let penalized=rules.contains(&RuleOutcome::Penalize);
+        check(Criterion::Editorial,if exclude{Rating::Exclude}else if missing{Rating::Unknown}else if penalized{Rating::Weak}else{Rating::Match},!exclude&&missing,"Originality and giveaway focus require supplied observations. Only exact repeated texts support the automatic repetition flag; daily volume and negative share use the review sample and lifetime native totals",json!({"original_texts":original,"primarily_key_giveaways":giveaway,"bulk_template_posts":templates,"maximum_identical_posts_one_day":repeated,"maximum_reviews_one_day":daily,"negative_percent":negative,"recommendation_counts":counts,"daily_volume_rule":p.editorial.daily_volume,"negative_share_rule":p.editorial.negative_share,"source":"supplied_evidence"}))
     });
     checks.push(if !p.language.enabled{disabled(Criterion::Language)}else{
         let mut known=if fresh{filter_languages.clone()}else{BTreeSet::new()};if let Some(langs)=e.and_then(|e|e.languages.as_ref()){known.extend(langs.iter().cloned());}
@@ -844,13 +942,14 @@ fn checks(
             Criterion::Social,
             if !active.is_empty() {
                 Rating::Ideal
-            } else if e.is_none() {
+            } else if socials.is_empty() {
+                // No channel observations (e.g. review-list evidence) is unknown, not absent.
                 Rating::Unknown
             } else {
                 Rating::Weak
             },
             false,
-            "Optional social bonus; a channel link alone does not prove activity",
+            "Optional social bonus; a channel link alone does not prove activity; no supplied channels is unknown",
             json!({"qualifying_channels":active,"source":"supplied_evidence"}),
         )
     });
@@ -861,7 +960,11 @@ struct Assessment {
     curator_id: String,
     name: String,
     url: String,
+    /// Native description, shortened, for reading the curator's focus.
+    description: String,
     decision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    classification: Option<Classification>,
     priority_ranks: Vec<i32>,
     checks: Vec<Check>,
     evidence_source: Option<String>,
@@ -872,6 +975,7 @@ fn assess(
     observed: u64,
     languages: &BTreeSet<String>,
     e: Option<&Evidence>,
+    class: Option<&Classification>,
     now: u64,
 ) -> Assessment {
     let fresh = e.filter(|e| {
@@ -881,8 +985,14 @@ fn assess(
     let excluded = checks.iter().any(|c| c.rating == Rating::Exclude);
     let unknown = checks.iter().any(|c| c.requires_review);
     let weak = checks.iter().any(|c| c.rating == Rating::Weak);
-    let decision = if excluded || (unknown && p.unknown_policy == UnknownPolicy::Exclude) {
+    let verdict = class.map(|c| c.verdict);
+    let decision = if excluded
+        || (unknown && p.unknown_policy == UnknownPolicy::Exclude)
+        || verdict == Some(Verdict::Unsuitable)
+    {
         "excluded"
+    } else if verdict == Some(Verdict::Disputed) {
+        "disputed"
     } else if unknown {
         "needs_review"
     } else if weak {
@@ -906,7 +1016,9 @@ fn assess(
         curator_id: c.curator_id.clone(),
         name: c.name.clone(),
         url: c.url.clone(),
+        description: c.description.chars().take(240).collect(),
         decision: decision.into(),
+        classification: class.cloned(),
         priority_ranks,
         checks,
         evidence_source: fresh.map(|e| e.source.clone()),
@@ -916,6 +1028,26 @@ pub fn evaluate(
     p: &Profile,
     snapshots: &[Snapshot],
     evidence: &[Evidence],
+    limit: usize,
+    include_excluded: bool,
+    now: u64,
+) -> Result<Value> {
+    evaluate_with(
+        p,
+        snapshots,
+        evidence,
+        &Classifications::new(),
+        limit,
+        include_excluded,
+        now,
+    )
+}
+/// Like `evaluate`, applying the app's private curator classifications.
+pub fn evaluate_with(
+    p: &Profile,
+    snapshots: &[Snapshot],
+    evidence: &[Evidence],
+    classes: &Classifications,
     limit: usize,
     include_excluded: bool,
     now: u64,
@@ -995,13 +1127,19 @@ pub fn evaluate(
                 *observed,
                 languages,
                 evidence_map.get(&c.curator_id).copied(),
+                classes.get(&c.curator_id),
                 now,
             )
         })
         .collect();
+    let group = |a: &Assessment| match a.decision.as_str() {
+        "excluded" => 2,
+        "disputed" => 1,
+        _ => 0,
+    };
     ranked.sort_by(|a, b| {
-        (a.decision == "excluded")
-            .cmp(&(b.decision == "excluded"))
+        group(a)
+            .cmp(&group(b))
             .then_with(|| b.priority_ranks.cmp(&a.priority_ranks))
             .then_with(|| a.curator_id.cmp(&b.curator_id))
     });
@@ -1009,7 +1147,26 @@ pub fn evaluate(
         *counts.entry(c.decision.clone()).or_insert(0usize) += 1;
         counts
     });
-    let skipped:Vec<_>=ranked.iter().filter(|c|c.decision=="excluded").map(|c|json!({"curator_id":c.curator_id,"reasons":c.checks.iter().filter(|c|c.rating==Rating::Exclude||c.requires_review).map(|c|json!({"criterion":c.criterion,"reason":c.reason})).collect::<Vec<_>>()})).collect();
+    let skipped: Vec<_> = ranked
+        .iter()
+        .filter(|c| c.decision == "excluded")
+        .map(|c| {
+            let mut reasons: Vec<_> = c
+                .checks
+                .iter()
+                .filter(|c| c.rating == Rating::Exclude || c.requires_review)
+                .map(|c| json!({"criterion":c.criterion,"reason":c.reason}))
+                .collect();
+            if let Some(k) = c
+                .classification
+                .as_ref()
+                .filter(|k| k.verdict == Verdict::Unsuitable)
+            {
+                reasons.insert(0, json!({"criterion":"classification","reason":k.reason}));
+            }
+            json!({"curator_id":c.curator_id,"name":c.name,"reasons":reasons})
+        })
+        .collect();
     let all_assessments = json!(&ranked);
     let excluded_count = skipped.len();
     let skipped: Vec<_> = skipped.into_iter().take(limit).collect();
@@ -1019,7 +1176,7 @@ pub fn evaluate(
         .take(limit)
         .collect();
     Ok(
-        json!({"profile_name":p.name,"evaluated_at":now,"priority":p.priority,"ranking":"Lexicographic priority: an earlier criterion outranks every later criterion; exclusions always sort last","evaluated":candidates.len(),"counts":counts,"results":results,"excluded":skipped,"excluded_count":excluded_count,"excluded_details_truncated":excluded_count>limit,"all_assessments":all_assessments,"sent":false,"evidence_note":"Supplied snapshots and review/quality/social observations are attributed, not independently verified. Unknown required facts never count as a confirmed match."}),
+        json!({"profile_name":p.name,"evaluated_at":now,"priority":p.priority,"ranking":"Lexicographic priority: an earlier criterion outranks every later criterion; disputed curators follow the others and exclusions always sort last","classifications_applied":classes.len(),"evaluated":candidates.len(),"counts":counts,"results":results,"excluded":skipped,"excluded_count":excluded_count,"excluded_details_truncated":excluded_count>limit,"all_assessments":all_assessments,"sent":false,"evidence_note":"Supplied snapshots and review/quality/social observations are attributed, not independently verified. Unknown required facts never count as a confirmed match."}),
     )
 }
 pub fn record_report(
@@ -1062,8 +1219,135 @@ pub fn evaluate_saved(
     include_excluded: bool,
 ) -> Result<Value> {
     let (id, p) = load(app, id)?;
-    let result = evaluate(&p, snapshots, evidence, limit, include_excluded, now()?)?;
+    let classes = load_classifications(app)?;
+    let result = evaluate_with(
+        &p,
+        snapshots,
+        evidence,
+        &classes,
+        limit,
+        include_excluded,
+        now()?,
+    )?;
     record_report(app, &id, &p, snapshots, evidence, result)
+}
+
+/// A judgment about whether a curator fits this game, kept per app.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// Hidden from results (excluded), with the reason in exclusion details.
+    Unsuitable,
+    /// Shown separately after other results for a human decision.
+    Disputed,
+    /// Checked and accepted; ranking is unchanged.
+    Suitable,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Classification {
+    /// Exact native curator ID.
+    pub curator_id: String,
+    /// Native curator name, for readability.
+    pub name: String,
+    pub verdict: Verdict,
+    /// Why, e.g. "Not a review curator: list of discounted games".
+    pub reason: String,
+    /// Who judged it and from what, e.g. "Assistant reading of description and reviews".
+    pub source: String,
+    /// Set by the tool when saved (Unix seconds).
+    #[serde(default)]
+    pub classified_at: u64,
+}
+pub type Classifications = BTreeMap<String, Classification>;
+fn classifications_path(app: u32) -> Result<PathBuf> {
+    Ok(app_dir(app)?.join("curator-classifications.json"))
+}
+pub fn load_classifications(app: u32) -> Result<Classifications> {
+    let path = classifications_path(app)?;
+    if !path.exists() {
+        return Ok(Classifications::new());
+    }
+    let v: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    ensure!(v["version"] == 1, "Unknown curator classification version");
+    let entries: Classifications = serde_json::from_value(v["entries"].clone())?;
+    for (id, c) in &entries {
+        validate_classification(c)?;
+        ensure!(
+            *id == c.curator_id,
+            "Classification key differs from its ID"
+        );
+    }
+    Ok(entries)
+}
+fn validate_classification(c: &Classification) -> Result<()> {
+    ensure!(
+        valid_curator(&c.curator_id),
+        "Classification needs an exact native curator ID"
+    );
+    for (label, text, max) in [
+        ("name", &c.name, 200),
+        ("reason", &c.reason, 500),
+        ("source", &c.source, 200),
+    ] {
+        ensure!(
+            !text.trim().is_empty() && text.chars().count() <= max,
+            "Classification {label} must contain 1..{max} characters"
+        );
+    }
+    crate::typography::validate(&c.reason)?;
+    crate::typography::validate(&c.source)?;
+    Ok(())
+}
+/// Adds/replaces and removes classifications; with neither, reads them.
+pub fn classify(app: u32, set: &[Classification], remove: &[String]) -> Result<Value> {
+    let mut all = load_classifications(app)?;
+    let mut touched = BTreeSet::new();
+    for c in set {
+        validate_classification(c)?;
+        ensure!(
+            touched.insert(c.curator_id.clone()),
+            "Repeated curator in one classification request"
+        );
+    }
+    for id in remove {
+        ensure!(
+            touched.insert(id.clone()),
+            "A curator is both set and removed, or removed twice"
+        );
+        ensure!(all.contains_key(id), "No classification to remove for {id}");
+    }
+    let changed = !set.is_empty() || !remove.is_empty();
+    if changed {
+        let path = classifications_path(app)?;
+        if path.exists() {
+            let backup = app_dir(app)?
+                .join("curator-classification-backups")
+                .join(stamp()?.to_string());
+            crate::paths::private_dir(&backup)?;
+            std::fs::copy(&path, backup.join("curator-classifications.json"))?;
+        }
+        let now = now()?;
+        for c in set {
+            let mut c = c.clone();
+            c.classified_at = now;
+            all.insert(c.curator_id.clone(), c);
+        }
+        for id in remove {
+            all.remove(id);
+        }
+        atomic(
+            &path,
+            &serde_json::to_vec_pretty(&json!({"version":1,"entries":all}))?,
+        )?;
+    }
+    let count = |v: Verdict| all.values().filter(|c| c.verdict == v).count();
+    Ok(json!({
+        "saved": changed,
+        "remote_changes": false,
+        "counts": {"unsuitable": count(Verdict::Unsuitable), "disputed": count(Verdict::Disputed), "suitable": count(Verdict::Suitable)},
+        "classifications": all.values().collect::<Vec<_>>(),
+    }))
 }
 
 #[derive(clap::Args)]
@@ -1414,6 +1698,7 @@ mod tests {
             bulk_template_posts: None,
             small_indie_focus: None,
             socials: vec![],
+            recommendation_counts: None,
         };
         let r = evaluate(
             &p,
@@ -1448,6 +1733,7 @@ mod tests {
             bulk_template_posts: None,
             small_indie_focus: None,
             socials: vec![],
+            recommendation_counts: None,
         }
     }
     #[test]
@@ -1492,6 +1778,149 @@ mod tests {
         assert_eq!(r["counts"]["excluded"], 1);
     }
     #[test]
+    fn daily_volume_and_negative_share_rules_follow_their_modes() {
+        let now = 10_000_000;
+        let decide = |daily: RuleMode, negative: RuleMode, e: &Evidence| {
+            let mut p = profile();
+            p.editorial.enabled = true;
+            p.editorial.daily_volume = Rule {
+                mode: daily,
+                threshold: 5.0,
+            };
+            p.editorial.negative_share = Rule {
+                mode: negative,
+                threshold: 5.0,
+            };
+            let r = evaluate(
+                &p,
+                &[snapshot(now, vec![candidate("101", 500, "1 day")])],
+                std::slice::from_ref(e),
+                20,
+                true,
+                now,
+            )
+            .unwrap();
+            r["results"][0]["decision"].as_str().unwrap().to_owned()
+        };
+        let sample = |per_day: u64, complete: bool| ReviewSample {
+            start: now - 7 * 86400,
+            end: now,
+            complete,
+            reviews: (0..per_day)
+                .map(|i| Review {
+                    id: i.to_string(),
+                    published_at: now - 1,
+                    text: format!("Distinct text {i}"),
+                })
+                .collect(),
+        };
+        let mut busy = evidence(now);
+        busy.review_sample = Some(sample(6, false));
+        busy.recommendation_counts = Some(RecommendationCounts {
+            recommended: 99,
+            not_recommended: 1,
+            informative: 0,
+        });
+        assert_eq!(decide(RuleMode::Off, RuleMode::Off, &busy), "recommended");
+        assert_eq!(decide(RuleMode::Penalize, RuleMode::Off, &busy), "consider");
+        assert_eq!(decide(RuleMode::Exclude, RuleMode::Off, &busy), "excluded");
+        assert_eq!(decide(RuleMode::Off, RuleMode::Penalize, &busy), "consider");
+        assert_eq!(decide(RuleMode::Off, RuleMode::Exclude, &busy), "excluded");
+        // A partial sample without a burst cannot prove the rule is met.
+        let mut calm = evidence(now);
+        calm.review_sample = Some(sample(2, false));
+        assert_eq!(
+            decide(RuleMode::Exclude, RuleMode::Off, &calm),
+            "needs_review"
+        );
+        calm.review_sample = Some(sample(2, true));
+        assert_eq!(
+            decide(RuleMode::Exclude, RuleMode::Off, &calm),
+            "recommended"
+        );
+        // Missing lifetime totals stay unknown rather than passing.
+        assert_eq!(
+            decide(RuleMode::Off, RuleMode::Penalize, &calm),
+            "needs_review"
+        );
+    }
+    #[test]
+    fn classifications_hide_unsuitable_and_separate_disputed() {
+        let now = 10_000_000;
+        let p = profile();
+        let classify = |id: &str, verdict| Classification {
+            curator_id: id.into(),
+            name: format!("Example reviewer {id}"),
+            verdict,
+            reason: "Example reason".into(),
+            source: "Example inspection".into(),
+            classified_at: 0,
+        };
+        let classes: Classifications = [
+            ("101".to_string(), classify("101", Verdict::Unsuitable)),
+            ("102".to_string(), classify("102", Verdict::Disputed)),
+            ("103".to_string(), classify("103", Verdict::Suitable)),
+        ]
+        .into();
+        let snap = snapshot(
+            now,
+            vec![
+                candidate("101", 900, "1 day"),
+                candidate("102", 900, "1 day"),
+                candidate("103", 150, "1 day"),
+            ],
+        );
+        let r = evaluate_with(&p, &[snap], &[], &classes, 20, false, now).unwrap();
+        let ids: Vec<_> = r["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                (
+                    c["curator_id"].as_str().unwrap(),
+                    c["decision"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        // The disputed one ranks after the others despite more followers.
+        assert_eq!(ids, vec![("103", "recommended"), ("102", "disputed")]);
+        assert_eq!(r["excluded"][0]["curator_id"], "101");
+        assert_eq!(
+            r["excluded"][0]["reasons"][0]["criterion"],
+            "classification"
+        );
+        let mut bad = classify("104", Verdict::Disputed);
+        bad.reason = " ".into();
+        assert!(validate_classification(&bad).is_err());
+        bad = classify("0104", Verdict::Disputed);
+        assert!(validate_classification(&bad).is_err());
+    }
+    #[test]
+    fn profiles_saved_before_volume_rules_still_load() {
+        let mut value = json!(Profile::blank());
+        let editorial = value["editorial"].as_object_mut().unwrap();
+        editorial.remove("daily_volume");
+        editorial.remove("negative_share");
+        let p: Profile = serde_json::from_value(value).unwrap();
+        assert_eq!(p.editorial.daily_volume.mode, RuleMode::Off);
+        p.validate().unwrap();
+        let edited = patched(
+            &p,
+            "editorial",
+            json!({"daily_volume":{"mode":"penalize","threshold":5}}),
+        )
+        .unwrap();
+        assert_eq!(edited.editorial.daily_volume.mode, RuleMode::Penalize);
+        assert!(
+            patched(
+                &p,
+                "editorial",
+                json!({"negative_share":{"mode":"exclude","threshold":150}})
+            )
+            .is_err()
+        );
+    }
+    #[test]
     fn observed_template_bursts_override_positive_editorial_claims() {
         let mut p = profile();
         p.editorial = Editorial {
@@ -1500,6 +1929,8 @@ mod tests {
             exclude_key_giveaways: true,
             exclude_bulk_templates: true,
             repeated_posts_per_day: 10,
+            daily_volume: default_daily_volume(),
+            negative_share: default_negative_share(),
         };
         let now = 10_000_000;
         let mut e = evidence(now);

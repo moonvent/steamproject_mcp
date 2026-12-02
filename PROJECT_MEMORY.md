@@ -1,5 +1,26 @@
 # Project memory: steamproject_mcp
 
+Latest maintenance (2026-12-02, public review lists): `curator-screen` accepts
+`read_reviews` (0..30) to read public Steam recommendation lists of the top
+candidates as attributed evidence; new `curator-reviews` reads one curator (MCP
+now exposes 29 tools). Editorial gained `daily_volume` and `negative_share`
+rules with mode off/penalize/exclude. Older profiles load with both rules off.
+See docs/curator-profiles.md. No curator messages or offers were sent.
+Later the same day: `curator-contacts` (1..50 IDs) reads public About pages and
+community group summaries for published curator emails, no browser. Search
+accepts Steam's omission of curators that already have the game
+(`hidden_existing_offers`) and can leave an unreadable results page;
+`curator-message` types a message for an Add to List list without sending. MCP
+exposes 33 tools.
+First live outreach: list built with curator-add, message typed with
+curator-message, Send pressed manually by the user, history verified afterwards.
+See the AGENTS.md section "Curator outreach: lessons from the first live run".
+Same day: `curator-classify` (private unsuitable/disputed/suitable list applied
+by screening) and `curator-add` (native Add to List with readback, no send); MCP
+exposes 31 tools. Searches keep a nonempty list when it reads back unchanged.
+Paging regex accepts Steam's space-padded numbers. Social with no observations
+is unknown, not weak. Live: one row added and kept across a search; no Send.
+
 Latest maintenance (2026-11-30, selection profiles): Added a private per-app/user
 curator questionnaire, single-section edits and evidence-aware ranking. MCP now
 exposes 28 tools. `./run.sh curator-profile wizard` works without Chrome; use

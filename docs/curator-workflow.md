@@ -62,8 +62,64 @@ The adapter uses reviewed native GET handlers, waits for queued searches, checks
 HTTP completion against the requested parameters and verifies filter/page readback.
 The exact native no-results marker establishes an empty result. Loading, failed
 GETs, stale results and unknown markup are errors. Searches change browser filter
-state only; they do not add recipients or send offers. Unsaved manual selections
-and messages are protected from filter changes and navigation.
+state only; they do not add recipients or send offers. A typed message blocks
+searches and navigation. A nonempty recipient list blocks navigation; a search with
+a list present is allowed only when the complete list and message read back
+unchanged afterwards. Native paging pads small numbers with spaces
+("Showing 1 -  1 of   1").
+Curators that already have the game are still counted in the native range, but
+their cards are omitted behind the exact note "Curators that already have this
+game have been excluded from your search results." Fewer cards than the range is
+accepted only with that note and is reported as `pagination.hidden_existing_offers`.
+Before a search only the list and message are read, so a results page that fails
+the card recipe can still be searched away from; its error names the unexpected
+curator link. The failed page is never used as a result.
+
+## Add to List
+
+```json
+{"command":"curator-add","curator_id":"101","expected_name":"Example Reviewer"}
+{"command":"curator-add","curator_id":"101","expected_name":"Example Reviewer","copies":2,"search":{"term":"Example","language":"all","tags":[],"os":[],"vr_only":false,"page":1}}
+```
+
+Clicks the native **Add to List** control for one exact curator and verifies the
+resulting unsaved list: previous rows unchanged plus exactly the new row with its
+ID, name, profile URL and copies (native default 1, optional 1..5). When the
+curator is not on the current results page, it searches the exact name with no
+restrictions, or the supplied complete `search`. Offer history is read in a
+separate tab so the search page and its list stay intact; curators with existing
+offers, already listed curators and an exhausted quota are rejected.
+
+Nothing is sent and no remote state changes. The list stays on the page; remove a
+row with the native delete icon.
+
+```json
+{"command":"curator-message","message":"Please consider Example Game for review. Thank you for your time."}
+```
+
+`curator-message` types the message (1..1800 UTF-16 units, ASCII hyphens) into
+the empty native field of a list built with `curator-add` and verifies that the
+list is unchanged and the message reads back exactly. Existing text is never
+overwritten. It does not press Send. `curator-send` expects an empty form and cannot
+continue a list built this way; sending such a list is a separate manual action.
+Live acceptance: one authorized row was added and a following filtered search kept
+it unchanged. No Send was performed.
+
+## Published contacts
+
+```json
+{"command":"curator-contacts","curator_ids":["101","202"]}
+```
+
+Reads each curator's public store About page and the linked Steam Community group
+page without Chrome or the partner session. Returns the curator name, email
+addresses with where each was found (`description`, `links`, `group`), external
+links with Steam's link filter unwrapped, and the group URL. Only addresses the
+curator wrote on these two pages are reported; external websites and social
+profiles are not crawled and obfuscated forms are not guessed. Unknown markup
+fails that curator instead of returning a partial guess. Raw pages and the result
+stay under private `apps/<app-id>/curator-contacts/<timestamp>/`. Nothing is
+contacted; any mail is sent by the user.
 
 ## Configurable selection profiles
 

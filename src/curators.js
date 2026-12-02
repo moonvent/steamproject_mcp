@@ -30,7 +30,7 @@ const counters = {offers_sent: quantity(p.offers_sent), offers_available: quanti
 if (counters.offers_sent + counters.offers_available !== p.max_offers) fail('offer limits');
 const link = (e, id) => {
     const u = new URL(e.href);
-    if (u.origin !== 'https://store.steampowered.com' || !new RegExp('^/curator/' + id + '(?:-|/)').test(u.pathname) || u.search || u.hash) fail('curator link');
+    if (u.origin !== 'https://store.steampowered.com' || !new RegExp('^/curator/' + id + '(?:-|/)').test(u.pathname) || u.search || u.hash) fail('curator link ' + JSON.stringify(u.origin + u.pathname + u.search));
     return u.href;
 };
 if (kind === 'manage') {
@@ -99,21 +99,32 @@ const busy = !!window.g_ajaxInFlight || !!window.g_rgQueuedParameters;
 if (mode === 'identity') return {app_id:app,kind};
 if (mode === 'ready') return {ready:!busy,search_ack:window.__steamprojectCuratorSearchAck || null};
 if (mode === 'unsaved') return {pending:current.length>0 || message.value.length>0};
+// List and message only, so an unreadable results page can still be searched away from.
+if (mode === 'selection') return {selected:current,message:message.value};
 if (busy) fail('search is still loading');
 const results = one(root,p.results);
 const read = () => {
     const cards=Array.from(results.querySelectorAll(p.result_rows));
     const empty=results.querySelectorAll('span.curator_results');
-    let page=1, first=0, last=0,total=0;
+    let page=1, first=0, last=0,total=0,hidden=0;
     if(empty.length) {
         if(empty.length!==1 || empty[0].textContent.trim()!=='No results found.' || cards.length) fail('empty search marker');
     } else {
         const paging=one(results,'.search_paging').textContent.trim();
-        const m=/^Showing ([\d,]+) - ([\d,]+) of ([\d,]+)$/.exec(paging);
+        // Steam pads small numbers with spaces, e.g. "Showing 1 -  1 of   1".
+        const m=/^Showing +([\d,]+) +- +([\d,]+) +of +([\d,]+)$/.exec(paging);
         if(!m) fail('pagination');
         [first,last,total]=m.slice(1).map(s=>integer(s.replaceAll(',','')));
         page=Math.floor((first-1)/30)+1;
-        if(first<1 || last<first || total<last || cards.length!==last-first+1 || cards.length>30) fail('result coverage');
+        // Steam counts curators that already have the game in the range but omits their
+        // cards, announcing it with an exact note outside the cards.
+        const NOTE='Curators that already have this game have been excluded from your search results.';
+        const notes=Array.from(results.querySelectorAll('*')).filter(e=>e.textContent.replace(/\s+/g,' ').trim()===NOTE
+            && !Array.from(e.children).some(c=>c.textContent.replace(/\s+/g,' ').trim()===NOTE) && !cards.some(c=>c.contains(e)));
+        if(notes.length>1) fail('excluded curators note');
+        const span=last-first+1;
+        if(first<1 || last<first || total<last || span>30 || cards.length>span || (cards.length<span && !notes.length)) fail('result coverage');
+        hidden=span-cards.length;
     }
     const curators=cards.map(card=>{
         const a=one(card,'a.curator_name'),id=a.dataset.clanid;
@@ -131,14 +142,16 @@ const read = () => {
             tags:Array.from(card.querySelectorAll('.curator_tags .tag_preferred'),e=>e.textContent.trim())};
     });
     if(new Set(curators.map(r=>r.curator_id)).size!==curators.length)fail('duplicate search results');
-    return {app_id:app,...counters,filters:filters(page),pagination:{page,first,last,total,page_size:30},curators,
+    return {app_id:app,...counters,filters:filters(page),pagination:{page,first,last,total,page_size:30,hidden_existing_offers:hidden},curators,
         languages:p.languages,tag_catalog:catalog,advanced_filters_visible:!!one(search,p.advanced).getClientRects().length,
         selected:current,message:message.value};
 };
 if(mode==='read')return read();
 if(mode==='query') {
-    if(current.length || message.value) fail('unsaved curator selection or message');
-    const q=value;
+    // A list may be kept only on explicit request; the caller verifies it afterwards.
+    const preserve=value && value.preserve_selection===true;
+    if(message.value || (current.length && !preserve)) fail('unsaved curator selection or message');
+    const q=preserve?value.query:value;
     if(!q || typeof q.term!=='string' || q.term.length>term.maxLength || !Array.from(language.options).some(o=>o.value===q.language)
         || !Array.isArray(q.tags)||q.tags.length>3||new Set(q.tags).size!==q.tags.length||q.tags.some(t=>!catalog.some(c=>c.name===t))
         || !Array.isArray(q.os)||new Set(q.os).size!==q.os.length||q.os.some(o=>!['windows','mac','linux'].includes(o))
@@ -167,6 +180,15 @@ if(mode==='add') {
     window.AddCurator(Number(r.curator_id),r.expected_name,r.url);
     const row=one(offerList,'#curator_offer_'+r.curator_id),q=one(row,'select');
     q.value=String(r.copies);q.dispatchEvent(new Event('change',{bubbles:true}));
+    return {selected:selected()};
+}
+if(mode==='quantity') {
+    const id=String(value.curator_id);
+    if(!/^[1-9]\d*$/.test(id)||!current.some(c=>c.curator_id===id))fail('list row');
+    if(!Number.isSafeInteger(value.copies)||value.copies<1||value.copies>p.max_copies)fail('copies');
+    const q=one(one(offerList,'#curator_offer_'+id),'select[name=curator_quantity_'+id+']');
+    q.value=String(value.copies);q.dispatchEvent(new Event('change',{bubbles:true}));
+    if(q.value!==String(value.copies))fail('quantity readback');
     return {selected:selected()};
 }
 if(mode==='recover') {

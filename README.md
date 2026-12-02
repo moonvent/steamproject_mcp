@@ -34,7 +34,7 @@ Each adapter checks that page and its required controls. Sign in manually if
 needed and retry the requested tool. The full `audit` is optional and runs only
 when explicitly requested; it is not a startup prerequisite.
 
-The MCP interface provides 28 named tools for audits, fields, source text,
+The MCP interface provides 31 named tools for audits, fields, source text,
 stats/achievements, local plans, draft edits/Saves, read-only technical diffs and
 Curator Connect history/search/offer sends.
 Calls run sequentially in one browser session. Logs go to stderr; stdout contains
@@ -65,8 +65,14 @@ questionnaire with `./run.sh curator-profile wizard`, or edit one criterion with
 `./run.sh curator-profile wizard --section audience`. Profiles store priorities,
 activity/follower thresholds, cadence, genres, quality, languages and optional
 social preferences privately. `curator-screen` applies them to bounded search
-pages and explains exclusions and missing evidence. Profile/evaluation MCP tools
-work without opening Chrome. See [selection profiles](docs/curator-profiles.md).
+pages and explains exclusions and missing evidence. With `read_reviews` it also
+reads the public recommendation lists of the top candidates; `curator-reviews`
+reads one curator's list. `curator-classify` marks curators unsuitable or
+disputed for this game; `curator-add` clicks the native Add to List control
+and `curator-message` types the message, both without sending. `curator-contacts` collects email addresses that curators
+published on their About page or Steam Community group, for the user's own
+follow-up mail. Profile/evaluation/review-list/classification/contact tools work
+without opening Chrome. See [selection profiles](docs/curator-profiles.md).
 
 ## Open and run the project (Linux x86_64)
 

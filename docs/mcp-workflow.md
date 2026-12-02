@@ -78,7 +78,12 @@ keep these outside the repository.
 | `curator-profile-save` | `profile`, complete `definition` | Validate, back up, save and select a private profile; no remote writes. |
 | `curator-profile-edit` | Optional `profile`, `section`, `changes` | Patch one criterion or priority/general settings only. |
 | `curator-evaluate` | `snapshots`, optional `profile`, `evidence`, `limit`, `include_excluded` | Offline attributed evaluation and private report. |
-| `curator-screen` | Optional `profile`, `query`, `pages`, `limit`, `evidence`, `include_excluded` | Bounded native search and ranked shortlist with reasons/coverage. |
+| `curator-screen` | Optional `profile`, `query`, `pages`, `limit`, `evidence`, `include_excluded`, `read_reviews` | Bounded native search and ranked shortlist with reasons/coverage; `read_reviews` (0..30) adds public review lists of the top candidates. |
+| `curator-classify` | Optional `set` (classifications), `remove` (IDs) | Private per-app unsuitable/disputed/suitable list applied by screening; empty arguments read it. |
+| `curator-add` | `curator_id`, `expected_name`, optional `copies`, `search` | Native Add to List for one curator with list readback; sends nothing. |
+| `curator-message` | `message` | Types the message into the empty native field of a list built with `curator-add`; verifies readback; never sends. |
+| `curator-reviews` | `curator_id`, optional `window_days` | One curator's public recommendation list: dates, types, disclosures, texts, volume and lifetime negative share; no browser. |
+| `curator-contacts` | `curator_ids` (1..50) | Emails curators published on their About page or community group summary, with where each was found, plus their external links; no browser, never contacts anyone. |
 | `curators` | `{}` | Native offer history, counters, exact quantities and raw status/date text. |
 | `curator-search` | Optional complete `query`, `include_options: bool` | Native paged curator search, effective filters and filter choices. |
 | `curator-send-plan` | `definition: CuratorDefinition` | Exact recipients/message preview without filling or submission. |

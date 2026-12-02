@@ -569,8 +569,25 @@ quality, giveaway focus, small-indie specialization and social activity require
 actual attributed observations. A channel link alone is not active-channel proof.
 Never invent evidence to make a profile pass. Preserve raw review samples and
 full reports privately; see docs/curator-profiles.md for schemas and limitations.
-The current implementation does not crawl chronological reviews or social
-channels automatically. Supplied review samples and subjective observations
+`curator-screen` with `read_reviews` (0..30) reads the public recommendation
+lists (`sort=recent`) of the top non-excluded candidates as attributed evidence;
+`curator-reviews` reads one curator. `curator-contacts` extracts email addresses
+that curators themselves published on their store About page (description,
+links) or linked Steam Community group summary; websites and social profiles are
+not crawled, nothing is guessed, and it never contacts anyone. Keep collected
+addresses in private storage only. These give review samples, per-day volume
+and lifetime not-recommended share, not originality or giveaway judgments.
+Native dates have no time zone. Unknown markup fails that curator's read; never
+patch around it by guessing. Social channels are not crawled. The user decides
+`daily_volume`/`negative_share` modes (off/penalize/exclude) and thresholds;
+do not reinterpret them. `curator-classify` stores attributed per-app judgments:
+unsuitable (excluded) for curators that are not reviewers or cover an unrelated
+niche, disputed (shown separately) when fit is unclear. Give a concrete reason
+and source; the user decides disputed cases. `curator-add` only clicks the native
+Add to List control and verifies the unsaved list; it never sends, and it does
+not authorize a later Send. `curator-message` only types a message into the
+empty native field of such a list and verifies readback; the user presses Send.
+Supplied review samples and subjective observations
 must have an actual source and observation time; the tool attributes them but
 does not independently verify them. Do not fill evidence flags from a curator's
 marketing description, a lifetime review total or an assumption. User-confirmed
@@ -580,3 +597,42 @@ Authenticated history/search and two-page profile screening have passed read-onl
 MCP checks. Automated live sending still needs acceptance with specifically
 authorized recipients, quantities and message. Do not turn implementation,
 successful screening or the existing private profile into consent to send offers.
+
+### Curator outreach: lessons from the first live run
+
+Accepted live (2026-12-02): screening with public review lists, user verdicts via
+`curator-classify`, a 19-row list built with `curator-add` (per-row copies),
+`curator-message`, a manual Send by the user and a fresh `curators` read that
+matched every recipient and quantity. Automated `curator-send` is still not
+accepted live; the user prefers to press Send personally.
+
+- Recommended flow: `curator-screen` (with `read_reviews`), present recommended,
+  consider and disputed candidates as tables with name, description and link,
+  list exclusions grouped by reason, store the user's verdicts with
+  `curator-classify`, then `curator-add` each approved curator, `curator-contacts`
+  for their published emails, and `curator-message` with the approved text.
+  Afterwards read `curators` and compare against the intended list.
+- The unsaved list exists only in the open browser page. Quitting or restarting
+  the utility loses it, and the page scripts are compiled into the binary, so an
+  adapter fix needs a restart. Finish and test code changes before building a
+  list, keep the utility running until the user has sent, and keep the ordered
+  recipients (ID, copies, exact name, optional search term) in a private file so
+  the list can be rebuilt with one script.
+- Steam omits curators that already have the game from search results behind an
+  exact note; `pagination.hidden_existing_offers` reports them. After a send,
+  those curators no longer appear in search at all.
+- Exact-name searches can miss names with punctuation such as "&"; pass a
+  `search` with one distinctive word and language `all`.
+- JSON Lines requests must each end with a newline. A request file without one
+  leaves the utility waiting without a response.
+- Copies: use the multiplayer state the user confirmed for the current build,
+  not the store text or an old note. Offer extra copies mainly to curators with
+  active video channels, where play with a friend is likely to be shown.
+- Messages and emails: build them from the approved store description only; do
+  not claim release dates, prices or features that are not confirmed. Write
+  them in English with ASCII hyphens and sign with the developer name kept in
+  private storage. Avoid wording that tells recipients how many copies others
+  received.
+- Email outreach is a manual user action. Return the addresses space-separated
+  for the Bcc field (the user's own address in To) so recipients cannot see each
+  other. Never send email or messages for the user.
